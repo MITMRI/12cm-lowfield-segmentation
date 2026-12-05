@@ -1,0 +1,1 @@
+# here we can call the noise model, then segmentation model, then make segmentations on the wrist dataset
