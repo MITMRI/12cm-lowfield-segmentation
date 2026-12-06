@@ -1,0 +1,134 @@
+# Plan: hand and wrist segmentation on the 12 cm low-field MRI
+
+Status: plan only, nothing implemented yet. Companion to the brain plan in the
+[design review](https://docs.google.com/presentation/d/1GBkcvaVXeecKPSQ7g8wzUNeus41meVM2ghSq1yVrnqc/edit);
+code will go in `wrist_segmentation.py` (the hand and wrist share one pipeline).
+
+## Why the hand
+
+A 12 cm bore fits a hand or wrist, not a head. The brain work so far uses public brain data because that's where
+paired low/high-field scans exist; the scanner itself will mostly see hands and wrists. Clinical targets there:
+
+- **Rheumatoid arthritis (RA):** synovitis, joint effusion and bone erosions in the wrist and finger joints.
+  Low-field extremity MRI (0.2 T) is already used and partly validated for this.
+- **Trauma:** occult scaphoid fractures and bone bruising, which X-ray misses.
+- **Carpal tunnel:** median nerve swelling (harder: the nerve is a few mm across, near our resolution).
+
+## What we segment (first version)
+
+1. **Bones:** distal radius, ulna, the 8 carpals, metacarpals (phalanges if the field of view allows). Bone is the
+   anatomy that every hand protocol shows, it gives the most robust first target, and erosions are measured on it.
+2. **Fluid / synovitis:** joint fluid and inflamed synovium around the wrist and MCP joints, on a fluid-sensitive
+   (fat-suppressed T2-like) scan. This is the clinically useful one for RA, and comes second.
+
+Tendons and the median nerve wait until we know the scanner's resolution.
+
+## Data: where it comes from
+
+There is no public high-field hand MRI set with segmentation labels that we could confirm (searched Dec 6). What
+exists, in order of how much it helps:
+
+| # | Source | What it is | Use | Access |
+|---|---|---|---|---|
+| 1 | Our 12 cm scanner | the real target; no scans yet | test set, noise model, the point of the project | hardware team (sample scans + specs by Dec 16, per the design review) |
+| 2 | Rheumatic-disease hand/wrist database (ICIAP 2015, doi 10.1007/978-3-319-23222-5_18) | 100 T1 volumes from a 0.2 T Esaote ARTOSCAN extremity scanner, 30 RA patients + 10 healthy, segmented by rheumatologists (RheumaSCORE) | the only labeled **low-field** hand set we found: real low-field test set, and labels to train on | hosted on Softeco Sismat's Patient Browser; request access |
+| 3 | Leiden (LUMC) 46 mT hand protocol (ISMRM 2025 #4239, Lena, Webb et al.) | T1 + fat-suppressed T2 hand scans on the portable Halbach scanner, volunteers | closest scanner to ours (same group as OSI² ONE and the paired 64 mT/3 T brain set we already use) | email the authors; ask whether any hands were also scanned at 3 T |
+| 4 | PIANO hand MRI (arXiv 2106.10893) | 200 hand volumes, 35 people, 50 postures, 3 T, bones modelled | high-field source images (bone masks if they share them) | data release unconfirmed; contact authors |
+| 5 | Team's existing wrist data (design review notes) | wrist scans, no pairing | unpaired images; inventory first | internal |
+| 6 | Our own paired scans | volunteers scanned on our scanner and at 3 T (MIT/Martinos) | the only way to get paired hand data at our field | needs IRB and scanner time: start the request now, it's the long pole |
+| — | Not MRI: wrist radiographs with bone labels (RAM-W600/W1K), wrist CT with carpal labels | 2-D X-ray or CT | bone shape priors at most; not for training the MRI model | public / on request |
+
+Rules carried over from the brain work: data stays outside the repo (paths in a local config), no scans or images of
+people committed or posted, and identifiers in vendor sidecars are never read.
+
+## Pipeline
+
+Same shape as the brain plan: make low-field-looking training data from labeled data, train on it, test on real
+low-field scans.
+
+```
+labeled hand scans ──► degradation model ──► synthetic 12 cm-like scans + labels ──► segmentation model
+                                                                                        │
+real 12 cm / 0.2 T / 46 mT scans ───────────────────────────────────────────────────► evaluate (Dice, volumes)
+```
+
+## Steps
+
+**0. Decisions and inventory (by Dec 9, same as the brain data inventory)**
+- Confirm with the hardware team: field strength, in-plane resolution and slice thickness, sequences (T1? fat-
+  suppressed fluid-sensitive?), image vs k-space output, field of view (one wrist? a whole hand?), coil.
+- Inventory every dataset above that we can get: count, scanner, field, sequence, resolution, labels, healthy vs
+  disease. A sample-image figure per dataset, kept local.
+- Send the access requests for sources 2, 3, 4, and start the IRB/scanner-time request for source 6.
+
+**1. Labels**
+- If source 2 or 4 shares masks: use them, and write down their label definitions.
+- Otherwise label ourselves: MedSAM/SAM-style prompting to draft bone masks slice by slice, then manual correction
+  in 3D Slicer or ITK-SNAP by two people on a subset to measure inter-rater Dice (that sets our ceiling).
+- Also try TotalSegmentator (MRI) zero-shot on the forearm bones as a free starting point; check whether it covers
+  the hand at all before relying on it.
+- Write a labeling protocol (which bones, how to handle partial volume at joints, fluid vs synovium).
+
+**2. Degradation (noise) model for hands**
+- Reuse what the brain work found (image-reconstruction `results/summary_3T_plus_noise.md`): Gaussian noise alone is
+  not enough; noise is roughly proportional to local brightness, Rician, spatially correlated, and the main giveaway
+  is fine texture and resolution, so model blur and the 2-D noise spectrum, not just one σ.
+- Fit it on hand data at our field: paired scans if source 3 or 6 gives them; otherwise the unpaired version (match
+  real low-field noise spectrum, histogram and resolution from source 1/3 scans alone).
+- Physics option when real scans are scarce: simulate our scanner directly with sim6480 / lowfield-sim (field maps,
+  sequence, coil, noise) from high-field hand images.
+- Check realism with the graded measures built for the brain (`image-reconstruction/scripts/realism_metric.py`:
+  learning curve and feature Fréchet distance against a real-vs-real control), not only a saturating classifier.
+
+**3. Segmentation models**
+- Baselines (cheap, no training): MedSAM / SAM prompted on real low-field scans; TotalSegmentator MRI if it covers
+  the anatomy; nnU-Net trained on high-field only.
+- Main: nnU-Net (3-D, or 2-D if slices are thick) trained on synthetic low-field hands from step 2.
+- Option: SynthSeg-style domain randomization (random contrast, resolution, noise) on the label maps, which needs no
+  noise model at all and suits scarce, mixed-field data.
+
+**4. Evaluation**
+- Test sets, used once at the end: our 12 cm scans (once labeled), source 2 (0.2 T, labeled by rheumatologists),
+  source 3 (46 mT, if we label a few).
+- Metrics: Dice and surface distance per bone; bone and fluid volume error; for RA, agreement with the database's
+  scores where they exist. Report per subject with bootstrap CIs; paired Wilcoxon between arms; at least 3 seeds.
+- Ablations, as in the brain plan: high-field only → + Gaussian → + physics/spectrum-fitted degradation →
+  + domain randomization → + real low-field labels (if any).
+
+## Requirements (proposed, to revise with clinical input)
+
+| Requirement | Metric | Why |
+|---|---|---|
+| Bone masks are accurate | mean Dice ≥ 0.85 on real low-field test scans (per-bone reported) | carpals are small; 0.85 is about what high-field carpal segmentation reaches; inter-rater Dice from step 1 sets the real ceiling |
+| Fluid / synovitis is measurable | volume error ≤ 20 % against expert masks | RA scoring is semi-quantitative; needs clinical input |
+| Synthetic data looks real | realism within 2× of the real-vs-real control (learning curve and Fréchet) | a plain classifier saturates (seen on brain data) |
+| Synthetic data helps | beats high-field-only training on real low-field test, p < 0.05 | otherwise the degradation model isn't worth it |
+
+## Timeline (proposed, Wednesdays, buffer at the end)
+
+| Milestone | By | Done when |
+|---|---|---|
+| Scanner specs + data access requests sent | Dec 9 | specs table filled; emails/IRB request sent |
+| Dataset inventory + sample figures | Dec 16 | counts, resolutions, labels for every source we have |
+| Labeling protocol + first labeled subset | Jan 6 | ≥ 10 volumes, inter-rater Dice on 3 |
+| Hand degradation model v1 + realism check | Jan 13 | realism report vs control |
+| Baselines (MedSAM, TotalSegmentator, high-field nnU-Net) | Jan 20 | Dice on the labeled low-field subset |
+| nnU-Net on synthetic low-field + ablations | Feb 10 | ablation table with paired stats |
+| One-shot test, write-up | Feb 24 | final report |
+| Buffer | to Mar 3 | |
+
+## Risks and open questions
+
+| Risk | Impact | Plan |
+|---|---|---|
+| No labeled hand MRI we can get | High | label our own (step 1); domain randomization needs only label maps |
+| No paired hand data at our field | High | unpaired degradation fit; physics simulation; IRB for our own pairs |
+| Our scanner's resolution is too coarse for carpals | High | get specs first; fall back to coarser targets (whole carpus, radius, effusion) |
+| 0.2 T / 46 mT data ≠ our scanner | Med | use them as stand-ins, report per-scanner; switch to our scans as soon as they exist |
+| Licensing (non-commercial, data-use agreements) | Med | record terms per dataset in the inventory |
+
+Open questions for the team:
+- Which first: bones or RA fluid? (This plan says bones, then fluid.)
+- What is the 12 cm scanner's field of view: one wrist, or the whole hand?
+- Who can sponsor an IRB for scanning volunteers' hands at 3 T and on our scanner?
+- What wrist data does the team already have, from where, and under what terms?
