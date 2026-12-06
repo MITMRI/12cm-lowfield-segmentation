@@ -3,7 +3,7 @@ name = "lfseg"
 version = "0.1.0"
 description = "Segmentation on low-field MRI trained from 3 T labels (12 cm scanner, 64 mT brain testbed)"
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy", "nibabel", "pyyaml"]
+dependencies = ["numpy", "scipy", "nibabel", "pyyaml", "SimpleITK"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pre-commit"]
@@ -12,7 +12,8 @@ dev = ["pytest", "pre-commit"]
 lfseg = "lfseg.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["lfseg*"]
+include = ["lfseg*", "noise_model*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

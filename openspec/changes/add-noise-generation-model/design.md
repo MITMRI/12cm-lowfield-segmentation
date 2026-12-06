@@ -35,12 +35,14 @@ optional tail parameter ν if a heavier-tailed family wins.
 
 ## Fitting procedure
 
-1. **Registration.** Rigid then affine (ANTs) of scanner E → C and 3 T → C per person; masks eroded by 2 voxels.
-   Quality gate: brain-mask Dice between registered scans ≥ 0.9, else the person is excluded and logged.
+1. **Registration.** Rigid (SimpleITK, Mattes MI) of scanner E → C and 3 T → C per person; masks eroded by 2
+   voxels. Quality gate (as built, see below): 3 T → C must agree with 3 T → E → C (RMS over brain voxels ≤ 2 mm),
+   the registered 3 T brain must lie inside C's head (≥ 98 %) and E's head must overlap C's (Dice ≥ 0.9); otherwise
+   the person is excluded and logged.
 2. **Noise.** `d = (C − E)/√2` inside eroded tissue masks; `f_k = SD(d) / median(C)` per tissue; spectrum `P` from
    the 2-D FFT of `d` slice by slice, averaged and normalized; distribution by held-out log-likelihood
    (person-level cross-validation).
-3. **Resolution.** Grid search then Nelder–Mead over σ_x, σ_y, slice FWHM minimizing the mean squared difference
+3. **Resolution.** Grid search over in-plane σ and slice FWHM minimizing the mean squared difference
    between blurred-resampled 3 T (after contrast mapping) and real low field, inside the brain mask.
 4. **Contrast.** Median low-field / median 3 T per tissue after global intensity normalization (white-matter
    median = 1); bootstrap over people.
@@ -69,6 +71,36 @@ optional tail parameter ν if a heavier-tailed family wins.
 - [Numeric check passes but segmentation does not improve] → the segmentation changes decide; the check is a sanity gate.
 - [Contrast mapping from T1 OASIS to 64 mT T2 is a big jump] → the brain change decides T1 vs T2; domain
   randomization arm covers the gap.
+
+## As built (deviations from the plan above)
+
+- **Registration: SimpleITK instead of ANTs; rigid only for 3 T.** The 3 T scan is smoothed towards 64 mT resolution,
+  the metric is restricted to the dilated brain (neck and shoulders are cut differently on each scanner) and six
+  starts are tried, keeping the best metric. With a single start and no mask, 12 of 18 people failed the consistency
+  check (RMS 2.2–24 mm); an affine step diverged for several people and was dropped.
+- **Gate:** the planned brain-mask Dice ≥ 0.9 between 3 T and 64 mT excluded 10 of 18 people whose registration was
+  fine by eye: 64 mT head masks are blurred by 5 mm slices, so Dice sits at 0.80–0.90 even when aligned. Replaced by
+  the registration-consistency check above, which measures alignment error directly.
+- **Noise SD calibration:** E is resampled onto C's grid, which smooths its noise; a matched simulation (same
+  resampling applied to white noise) calibrates the kernel and the SD factor so `f_k` refers to unresampled noise.
+  The background SD is corrected by the Rayleigh factor.
+- **Resolution:** grid search only (in-plane σ × slice FWHM) on a fine grid aligned to C (C voxels / [2, 2, 5]),
+  scored against box averaging (nominal); no Nelder–Mead, as the grid already resolves the CIs.
+- **Contrast:** per-tissue medians relative to WM, applied as a lookup table between tissue medians (piecewise
+  linear in brightness), computed on a stride-2 subsample for speed. The medians measured on the real scan are
+  already blurred; the values applied before blurring are solved for (fixed-point iteration through the fitted PSF)
+  so that blur + sampling gives back the measured ones. Without this, generated CSF came out 14 % too dark.
+- **Noise fraction per voxel:** robust SD of (rescan difference ÷ local brightness), in both fit and check. Pooled SD
+  ÷ median brightness was biased low in partial-volume CSF (13 % off in the check).
+- **Student-t noise:** the smoothed Gaussian field is mapped through the t quantile function (Gaussian copula), scaled
+  so two draws differ by the measured robust SD. Drawing t before smoothing made the tails too light and the SD
+  too low; scaling each voxel by an independent chi-square broke the neighbour correlation (−20 %).
+- **Speed:** blur only over the non-zero bounding box; labels and tissue map share one footprint pass. Worst case
+  (no empty space) is 1.05 s per 256³ volume on one core, so the < 1 s target holds only for scans with air around
+  the head; in training, the per-draw cost is 0.32 s because `prepare()` runs once per case.
+- **Augmentation** is split into `prepare()` (contrast, blur and resample once per case, no noise) and `augment()`
+  (jitter and a fresh noise draw per sample), so the expensive part runs once.
+- **LUMC is not used yet:** its 3 T scans have no SynthSeg labels; fitting on LUMC is deferred to when they are made.
 
 ## Open Questions
 

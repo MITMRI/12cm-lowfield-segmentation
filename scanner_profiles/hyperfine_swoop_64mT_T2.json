@@ -1,0 +1,264 @@
+{
+ "profile": "hyperfine_swoop_64mT_T2",
+ "version": "1",
+ "scanner": "Hyperfine Swoop 64 mT (ds006557 scanners C and E)",
+ "sequence": "axial T2 (FSE), 1.5 x 1.5 x 5 mm",
+ "voxel_mm": {
+  "in_plane": [
+   1.5,
+   1.5
+  ],
+  "slice": 5.0
+ },
+ "slice_orientation": "axial",
+ "units": "brightness in units of the white-matter median; noise SDs are per real/imaginary channel; kernel in output voxels (in_plane_0/1 = the two in-plane axes in array order); PSF in mm",
+ "noise": {
+  "fraction_of_brightness": {
+   "csf": {
+    "value": 0.13899,
+    "ci": [
+     0.13314,
+     0.15511
+    ],
+    "n_people": 17
+   },
+   "gm": {
+    "value": 0.15694,
+    "ci": [
+     0.14699,
+     0.17309
+    ],
+    "n_people": 17
+   },
+   "wm": {
+    "value": 0.152,
+    "ci": [
+     0.14485,
+     0.16086
+    ],
+    "n_people": 17
+   },
+   "other": {
+    "value": 0.29785,
+    "ci": [
+     0.28477,
+     0.32027
+    ],
+    "n_people": 17
+   }
+  },
+  "background_sd": {
+   "value": 0.02969,
+   "ci": [
+    0.02826,
+    0.03086
+   ],
+   "n_people": 17
+  },
+  "kernel_sigma_px": {
+   "in_plane_0": {
+    "value": 0.8,
+    "ci": [
+     0.7,
+     0.8
+    ],
+    "n_people": 17
+   },
+   "in_plane_1": {
+    "value": 0.7,
+    "ci": [
+     0.7,
+     0.7
+    ],
+    "n_people": 17
+   },
+   "slice": {
+    "value": 0.4,
+    "ci": [
+     0.4,
+     0.5
+    ],
+    "n_people": 17
+   }
+  },
+  "distribution": {
+   "family": "student_t",
+   "heldout_loglik_per_voxel": {
+    "gaussian": -1.61852,
+    "student_t": -1.5918
+   },
+   "note": "on standardized rescan differences; leave-one-person-out",
+   "nu": {
+    "value": 6.42062,
+    "ci": [
+     6.36862,
+     6.48027
+    ],
+    "n_people": 17
+   }
+  }
+ },
+ "resolution": {
+  "psf_sigma_in_plane_mm": {
+   "value": 0.9,
+   "ci": [
+    0.9,
+    0.9
+   ],
+   "n_people": 17
+  },
+  "slice_fwhm_mm": {
+   "value": 4.0,
+   "ci": [
+    4.0,
+    4.0
+   ],
+   "n_people": 17
+  },
+  "status": "fitted",
+  "mean_mse": {
+   "fitted": 0.395927,
+   "nominal": 0.42711
+  },
+  "people_where_fitted_beats_nominal": "17/17"
+ },
+ "contrast": {
+  "status": "fitted",
+  "relative_to_wm": {
+   "csf": {
+    "value": 3.82748,
+    "ci": [
+     3.56567,
+     4.14348
+    ],
+    "n_people": 17
+   },
+   "gm": {
+    "value": 1.34561,
+    "ci": [
+     1.30209,
+     1.38049
+    ],
+    "n_people": 17
+   },
+   "wm": {
+    "value": 1.0,
+    "ci": [
+     1.0,
+     1.0
+    ],
+    "n_people": 17
+   },
+   "other": {
+    "value": 0.95987,
+    "ci": [
+     0.93156,
+     1.0331
+    ],
+    "n_people": 17
+   }
+  },
+  "measured_relative_to_wm": {
+   "csf": {
+    "value": 3.32536,
+    "ci": [
+     2.89997,
+     3.51341
+    ],
+    "n_people": 17
+   },
+   "gm": {
+    "value": 1.42528,
+    "ci": [
+     1.39396,
+     1.47083
+    ],
+    "n_people": 17
+   },
+   "wm": {
+    "value": 1.0,
+    "ci": [
+     1.0,
+     1.0
+    ],
+    "n_people": 17
+   },
+   "other": {
+    "value": 0.94663,
+    "ci": [
+     0.8909,
+     1.01101
+    ],
+    "n_people": 17
+   }
+  },
+  "ratio_to_3T": {
+   "csf": {
+    "value": 1.76547,
+    "ci": [
+     1.69787,
+     1.85715
+    ],
+    "n_people": 17
+   },
+   "gm": {
+    "value": 1.14471,
+    "ci": [
+     1.13048,
+     1.16556
+    ],
+    "n_people": 17
+   },
+   "wm": {
+    "value": 1.0,
+    "ci": [
+     1.0,
+     1.0
+    ],
+    "n_people": 17
+   },
+   "other": {
+    "value": 2.21646,
+    "ci": [
+     1.96864,
+     2.54291
+    ],
+    "n_people": 17
+   }
+  },
+  "note": "relative_to_wm is applied before the PSF; measured_relative_to_wm is what the real scan shows after it (partial volume); ratio_to_3T is measured, both scans on C's grid",
+  "source_3T": "GE Premier 3 T T2 (ses-GE)"
+ },
+ "provenance": {
+  "datasets": [
+   "ds006557"
+  ],
+  "people": [
+   "sub-HYPE00",
+   "sub-HYPE01",
+   "sub-HYPE02",
+   "sub-HYPE04",
+   "sub-HYPE05",
+   "sub-HYPE06",
+   "sub-HYPE07",
+   "sub-HYPE08",
+   "sub-HYPE09",
+   "sub-HYPE10",
+   "sub-HYPE11",
+   "sub-HYPE12",
+   "sub-HYPE13",
+   "sub-HYPE14",
+   "sub-HYPE15",
+   "sub-HYPE16",
+   "sub-HYPE17"
+  ],
+  "excluded": {
+   "sub-HYPE03": "registration gate {'consistency_rms_mm': 2.172, 'brain_inside_C_head': 1.0, 'head_dice_3T_vs_C': 0.8464, 'head_dice_E_vs_C': 0.9741, 'passed': False}"
+  },
+  "split_file_sha256": "6615ff275bdf9ba9",
+  "git_commit": "58b8a255a2cc4d4c5d3face25893edae14013bfa",
+  "date": "2026-12-06",
+  "code": "noise_model.fit",
+  "warnings": []
+ }
+}
