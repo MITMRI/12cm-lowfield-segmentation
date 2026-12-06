@@ -29,13 +29,29 @@ segmenter SHALL report each class's volume and the total in mL.
 - **THEN** a JSON summary lists the five label values and the volume in mL of each ventricle and of their total
 
 ### Requirement: Test labels from paired 3 T
-Each paired person's 64 mT reference label SHALL be their 3 T ventricle segmentation registered onto their 64 mT scan
-(rigid + affine, majority-vote resampling); a person SHALL be excluded and logged if the registered brain masks
-overlap with Dice < 0.9.
+Each paired person's 64 mT reference label SHALL be their 3 T ventricle segmentation registered onto each of their
+64 mT scans by rigid registration and majority-vote resampling onto that scan's grid.
+
+#### Scenario: Reference written on the scan's own grid
+- **WHEN** a person passes the registration gate
+- **THEN** a label map with values 0–4 is written for each 64 mT scan with that scan's exact shape and affine
+
+### Requirement: Reference registration gate
+A person SHALL be excluded and logged when the 3 T → scanner C and 3 T → scanner E → scanner C registrations disagree
+by more than 2 mm RMS over the brain, when less than 98 % of the registered 3 T brain lies inside the 64 mT head, or
+when the two 64 mT head masks overlap with Dice < 0.9.
 
 #### Scenario: Registration gate
-- **WHEN** a person's registered 3 T brain mask and 64 mT brain mask overlap with Dice 0.86
+- **WHEN** a person's two registration routes to scanner C disagree by 2.17 mm RMS
 - **THEN** that person is excluded from evaluation and the exclusion is written to the run log
+
+### Requirement: Volume reference
+Each reference SHALL record the person's 3 T ventricle volumes in mL, which are the reference for volume error,
+alongside the majority-vote label's volumes (majority vote onto 5 mm slices shrinks thin ventricles).
+
+#### Scenario: Volumes recorded
+- **WHEN** a reference label is written
+- **THEN** its summary lists the 3 T volumes, the majority-vote volumes and their percentage difference per class
 
 ### Requirement: Hand-checked reference subset
 At least 5 transferred reference labels SHALL be reviewed by a person and recorded as accepted or corrected before any
@@ -91,8 +107,9 @@ HD95 reported.
 - **THEN** the mean total-ventricle Dice and its bootstrap 95 % CI are reported, marked met only if the mean is ≥ 0.85
 
 ### Requirement: Volume accuracy target
-The final model SHALL reach median absolute total-ventricle volume error ≤ 10 %, with a Bland–Altman bias and 95 %
-limits of agreement reported.
+The final model SHALL reach median absolute total-ventricle volume error ≤ 10 %, measured against each person's 3 T
+ventricle volume (not the majority-vote reference label's), with a Bland–Altman bias and 95 % limits of agreement
+reported.
 
 #### Scenario: Volume target
 - **WHEN** the final model is evaluated on the test people

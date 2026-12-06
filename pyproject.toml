@@ -12,7 +12,7 @@ dev = ["pytest", "pre-commit"]
 lfseg = "lfseg.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["lfseg*", "noise_model*"]
+include = ["lfseg*", "noise_model*", "brainseg*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

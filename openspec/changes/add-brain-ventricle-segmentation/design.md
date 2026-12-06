@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md. Training labels: neurite-OASIS (414 subjects, 3 T Siemens T1 MP-RAGE 1 mm, FreeSurfer labels incl.
+See proposal.md. Training labels: neurite-OASIS (414 subjects, 1.5 T Siemens Vision T1 MP-RAGE 1 mm (OASIS-1; earlier notes said 3 T), FreeSurfer labels incl.
 all ventricles, ages 18–96, ~100 with Alzheimer's — large ventricles are well represented). Paired data: ds006557
 (23) and LUMC (11 paired). The 64 mT scans used so far are T2; SynthSeg labels already exist for ds006557.
 
@@ -28,9 +28,12 @@ real 64 mT scans ──► trained model ──► predictions ──► evaluat
    work measured. OASIS is T1, so training images go through the noise model's contrast stage (T1 tissue map →
    64 mT T2 intensities) and arm A6 adds SynthSeg-style random contrast. Decided in week 1 by validation Dice of a
    quick nnU-Net on each; fallback: T1 throughout (paired sets have 64 mT T1 too).
-2. **Reference labels via SynthSeg on 3 T, then rigid + affine registration.** SynthSeg is consistent across the
+2. **Reference labels via SynthSeg on 3 T, then rigid registration.** SynthSeg is consistent across the
    GE and Philips 3 T scanners; deformable registration is rejected because it can change ventricle size, which is
-   what we measure.
+   what we measure. As built: the noise model's brain-masked multi-start rigid registration and its gate (an affine
+   step diverged for several people and did not help). Majority vote onto 1.5 × 1.5 × 5 mm shrinks the ventricles by
+   5–27 % (median 15 %, worst for small ventricles; ds006557), so volume error is measured against the 3 T volume, and
+   Dice against the majority-vote label.
 3. **Classes:** FreeSurfer labels 4/43 (lateral, incl. inferior lateral 5/44), 14 (third), 15 (fourth); choroid
    plexus excluded. Lateral left/right kept separate because asymmetry is clinically relevant; merged only if
    validation shows left/right swaps.
@@ -53,6 +56,16 @@ real 64 mT scans ──► trained model ──► predictions ──► evaluat
 | A4 | A2 with noise scaled 0.5×–2× | how much noise is right? |
 | A5 | A2 with 25 / 50 / 100 % of OASIS | does more data keep helping? |
 | A6 | SynthSeg-style domain randomization | does randomization match a fitted model? |
+
+## As built so far
+
+- `brainseg/` package (`python -m brainseg`, or `python brain_segmentation.py`): label mapping (FreeSurfer and
+  neurite-OASIS seg35 numbering), reference transfer and review figures, review log, leak check, nnU-Net dataset
+  preparation (orig with skull + seg35 classes + noise-model tissue map), segmenter wrapper with orientation and
+  contrast checks and a volume JSON.
+- Reference labels for ds006557: 22 of 23 people (sub-HYPE03 excluded by the gate), both 64 mT scans each.
+- Not yet: LUMC references (its 3 T scans need SynthSeg), the full OASIS download, nnU-Net training (needs torch,
+  nnunetv2 and a GPU).
 
 ## Risks / Trade-offs
 

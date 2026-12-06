@@ -2,20 +2,20 @@
 
 ## 1. Data, decisions and reference labels
 
-- [ ] 1.1 Register OASIS, ds006557, LUMC in the data registry and run the inventory; verify `docs/data_inventory.md` rows for all three
-- [ ] 1.2 Map FreeSurfer labels to the 5 classes; verify a unit test on a synthetic FreeSurfer label map
-- [ ] 1.3 Quick T2-vs-T1 nnU-Net comparison on validation people; record the decision in `docs/decisions.md`
-- [ ] 1.4 Transfer 3 T SynthSeg ventricle labels to each paired person's 64 mT scan with the registration gate; verify label values, geometry and the exclusion log
-- [ ] 1.5 Hand-check 5 transferred labels; verify the review log has status, reviewer and Dice for each
-- [ ] 1.6 Add the training leak check against frozen splits; verify a run with a test person aborts
+- [ ] 1.1 Register OASIS, ds006557, LUMC in the data registry and run the inventory; verify `docs/data_inventory.md` rows for all three (progress: ds006557 and LUMC registered and inventoried; only the 7-person OASIS sample is on disk, the full 414-person set needs an approved download)
+- [x] 1.2 Map FreeSurfer labels to the 5 classes; verify a unit test on a synthetic FreeSurfer label map
+- [ ] 1.3 Quick T2-vs-T1 nnU-Net comparison on validation people; record the decision in `docs/decisions.md` (progress: `docs/decisions.md` created, D1 pending; needs torch / nnunetv2 / GPU)
+- [ ] 1.4 Transfer 3 T SynthSeg ventricle labels to each paired person's 64 mT scan with the registration gate; verify label values, geometry and the exclusion log (progress: ds006557 done, 22/23 people, both 64 mT scans; LUMC waits on SynthSeg for its 3 T scans)
+- [ ] 1.5 Hand-check 5 transferred labels; verify the review log has status, reviewer and Dice for each (progress: figures, `brainseg review` and the review log built and tested; the 5 reviews need a team member)
+- [x] 1.6 Add the training leak check against frozen splits; verify a run with a test person aborts
 
 ## 2. Baselines
 
-- [ ] 2.1 Prepare the OASIS nnU-Net dataset (5 classes); verify nnU-Net's dataset integrity check passes
+- [ ] 2.1 Prepare the OASIS nnU-Net dataset (5 classes); verify nnU-Net's dataset integrity check passes (progress: `brainseg prepare-nnunet` built and tested; nnU-Net's own integrity check needs nnunetv2 installed)
 - [ ] 2.2 Train nnU-Net on OASIS 3 T and report held-out 3 T Dice (ceiling); verify the evaluator table
 - [ ] 2.3 Apply it to real 64 mT validation people (A0); verify per-person Dice / HD95 / volume table with CIs
 - [ ] 2.4 SynthSeg zero-shot on 64 mT validation people; verify the same table
-- [ ] 2.5 Add the segmenter's input orientation and contrast checks and volume JSON; verify the LPS-input and wrong-contrast tests
+- [x] 2.5 Add the segmenter's input orientation and contrast checks and volume JSON; verify the LPS-input and wrong-contrast tests (the nnU-Net predictor itself is untested until nnunetv2 is installed)
 
 ## 3. Ablations (needs the 64 mT profile from add-noise-generation-model)
 

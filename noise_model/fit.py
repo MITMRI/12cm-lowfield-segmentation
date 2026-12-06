@@ -161,12 +161,10 @@ def choose_3t_transform(fixed, T, S):
     return io.register_rigid_multistart(fixed, T, brain)[0]
 
 
-def measure_person(person, files, cache, redo=False, redo_registration=False):
-    cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
-    out_json = cache / "measure.json"
-    if out_json.exists() and not redo:
-        return json.loads(out_json.read_text())
+def load_or_register(files, cache, redo_registration=False):
+    """Read C, E, 3 T and SynthSeg; register (E -> C, 3 T -> C, 3 T -> E) or reuse the transforms cached in `cache`."""
     import SimpleITK as sitk
+    cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
     C, E, T = io.read(files["C"]), io.read(files["E"]), io.read(files["T"])
     S = io.read(files["S"], sitk.sitkInt16)
     tfm_e, tfm_t, tfm_te = cache / "E_to_C.tfm", cache / "T_to_C.tfm", cache / "T_to_E.tfm"
@@ -181,15 +179,14 @@ def measure_person(person, files, cache, redo=False, redo_registration=False):
     else:
         tTE = choose_3t_transform(E, T, S)
         sitk.WriteTransform(tTE, str(tfm_te))
-    aC, aE, aT = io.affine(C), io.affine(E), io.affine(T)
-    c, e_raw, t_raw, s = io.arr(C), io.arr(E), io.arr(T), io.arr(S).astype(np.int32)
+    return C, E, T, S, tE, tT, tTE
+
+
+def registration_gate(c, e_raw, t_raw, s, aC, aE, aT, tE, tT, tTE):
+    """Spec gate: 3 T -> C and 3 T -> E -> C agree (RMS over the brain), the 3 T brain lies inside C's head, and E's
+    head overlaps C's. Shared by the noise fit and the reference-label transfer."""
     s_ax = grid.slice_axis(aC)
-    # C's grid expressed in E's and T's physical frames
-    aC_inE = io.transform_matrix(tE) @ aC
-    aC_inT = io.transform_matrix(tT) @ aC
-    e = grid.resample(e_raw, aE, c.shape, aC_inE, order=1)
-    m_vox_ce = grid.vox_map(aE, aC_inE)
-    # masks and gate
+    aC_inE, aC_inT = io.transform_matrix(tE) @ aC, io.transform_matrix(tT) @ aC
     hc = head_mask(c, s_ax)
     hT = head_mask(t_raw, grid.slice_axis(aT))
     hT_on_c = grid.resample(hT.astype(np.float32), aT, c.shape, aC_inT, order=1) > 0.5
@@ -205,6 +202,27 @@ def measure_person(person, files, cache, redo=False, redo_registration=False):
             "head_dice_3T_vs_C": round(dice(hc, hT_on_c), 4), "head_dice_E_vs_C": round(dice(hc, he_on_c), 4)}
     gate["passed"] = bool(rms <= GATE_RMS_MM and gate["brain_inside_C_head"] >= GATE_BRAIN_IN_HEAD
                           and gate["head_dice_E_vs_C"] >= 0.9)
+    return gate
+
+
+def measure_person(person, files, cache, redo=False, redo_registration=False):
+    cache = Path(cache); cache.mkdir(parents=True, exist_ok=True)
+    out_json = cache / "measure.json"
+    if out_json.exists() and not redo:
+        return json.loads(out_json.read_text())
+    C, E, T, S, tE, tT, tTE = load_or_register(files, cache, redo_registration)
+    aC, aE, aT = io.affine(C), io.affine(E), io.affine(T)
+    c, e_raw, t_raw, s = io.arr(C), io.arr(E), io.arr(T), io.arr(S).astype(np.int32)
+    s_ax = grid.slice_axis(aC)
+    # C's grid expressed in E's and T's physical frames
+    aC_inE = io.transform_matrix(tE) @ aC
+    aC_inT = io.transform_matrix(tT) @ aC
+    e = grid.resample(e_raw, aE, c.shape, aC_inE, order=1)
+    m_vox_ce = grid.vox_map(aE, aC_inE)
+    gate = registration_gate(c, e_raw, t_raw, s, aC, aE, aT, tE, tT, tTE)
+    hc = head_mask(c, s_ax)
+    hT = head_mask(t_raw, grid.slice_axis(aT))
+    he_on_c = grid.resample(head_mask(e_raw, s_ax).astype(np.float32), aE, c.shape, aC_inE, order=1) > 0.5
     res = {"person": person, "gate": gate, "shape_C": list(c.shape), "voxel_C_mm": list(map(float, grid.spacing(aC)))}
     if not gate["passed"]:
         out_json.write_text(json.dumps(res, indent=1)); return res

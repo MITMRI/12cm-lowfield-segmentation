@@ -2,7 +2,7 @@
 
 > **Spec version:** the requirements, acceptance criteria and tasks now live in OpenSpec: [`openspec/changes/add-brain-ventricle-segmentation`](../openspec/changes/add-brain-ventricle-segmentation/), plus the shared [`add-noise-generation-model`](../openspec/changes/add-noise-generation-model/) and [`add-data-and-evaluation`](../openspec/changes/add-data-and-evaluation/). This file keeps the background and data notes.
 
-Status: plan; nothing is in this repo yet. Code will go in `brain_segmentation.py`. Companion to the [hand/wrist plan](hand_segmentation_plan.md).
+Status: in progress; code in `brainseg/` ([docs/brain_segmentation.md](brain_segmentation.md)). Companion to the [hand/wrist plan](hand_segmentation_plan.md).
 
 ## Why the brain, when the 12 cm scanner images hands
 
@@ -19,7 +19,7 @@ field.
 
 | Role | Dataset | What | Status |
 |---|---|---|---|
-| Labeled high-field (training labels) | neurite-OASIS | 414 subjects, 3 T Siemens, T1 MP-RAGE 1 mm, FreeSurfer labels incl. all ventricles, ages 18–96 (~100 with Alzheimer's) | used before (Dice 0.934, total ventricles) |
+| Labeled high-field (training labels) | neurite-OASIS | 414 subjects, 1.5 T Siemens Vision (OASIS-1), T1 MP-RAGE 1 mm, FreeSurfer labels incl. all ventricles, ages 18–96 (~100 with Alzheimer's) | used before (Dice 0.934, total ventricles) |
 | Paired low/high field (real 64 mT test set with 3 T labels; fits the 64 mT contrast) | ds006557 (KCL, OpenNeuro) | 23 adults, 3 T GE Premier + two 64 mT Hyperfine Swoops (scanners C and E), T1/T2; 64 mT 1.5 × 1.5 × 5 mm | downloaded |
 | Paired low/high field | LUMC (Leiden, Zenodo) | 65 adults, 87 × 64 mT sessions (Swoop), 11 with 3 T Philips | downloaded |
 | Unpaired low field (extra 64 mT validation images) | LUMC 64 mT (54 without 3 T); M4Raw (0.3 T, 183 adults, k-space, repeats); LISA (64 mT, infants) | | LUMC and M4Raw available |
