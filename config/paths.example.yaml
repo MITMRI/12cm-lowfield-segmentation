@@ -1,0 +1,15 @@
+# Copy to config/paths.yaml (git-ignored) and fill in paths on your machine.
+# Datasets never go inside this repository.
+
+# Where generated outputs go: checkpoints, generated images, figures of people. Must be outside the repo.
+data_root: /path/to/lowfield-seg-data
+
+# One entry per dataset key in data/registry.yaml.
+datasets:
+  neurite_oasis_2d: /path/to/datasets/neurite-oasis-2d
+  neurite_oasis_3d_sample: /path/to/datasets/neurite-oasis-3d-sample
+  ds006557: /path/to/datasets/ds006557
+  ds006557_synthseg: /path/to/datasets/ds006557_synthseg
+  lumc_paired_64mT_3T: /path/to/datasets/lumc_20281403/v5/Data
+  osi2one: /path/to/datasets/osi2one
+  m4raw: /path/to/datasets/m4raw

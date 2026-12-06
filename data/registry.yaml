@@ -1,0 +1,146 @@
+# Dataset registry (spec: data-management). Metadata only: no paths, no images, no identifiers.
+# Paths live in config/paths.yaml (git-ignored), under the same keys.
+#
+# access_status: have | requested | todo | unavailable
+# approved_by: who on the team approved the download (required for 'have').
+# people / scans: as declared by the source; `lfseg inventory` counts what is on disk and flags differences.
+
+datasets:
+  neurite_oasis_2d:
+    name: neurite-OASIS (2-D slices)
+    source: https://github.com/adalca/medical-datasets/blob/master/neurite-oasis.md (from OASIS-1, oasis-brains.org)
+    licence: OASIS-1 data use terms (cite Marcus et al. 2007 and Hoopes et al. 2022)
+    access_status: have
+    approved_by: Krishna (recorded retroactively 2026-12-06; confirm)
+    date_obtained: 2026-11-07
+    people: 414
+    scans: 414
+    field_T: [1.5]
+    scanner: Siemens Vision 1.5 T (OASIS-1)
+    sequences: [T1 MP-RAGE, FreeSurfer-normalized]
+    voxel_mm: [1, 1]
+    labels: [seg4 (CSF/GM/WM), seg24 (FreeSurfer incl. ventricles)]
+    label_provenance: FreeSurfer + SAMSEG (automatic), from neurite-oasis
+    use: high-field training labels (brain); used earlier for the Dice 0.934 baseline
+    notes: The design docs say "3 T"; OASIS-1 was acquired at 1.5 T. Correct the brain plan if that matters.
+
+  neurite_oasis_3d_sample:
+    name: neurite-OASIS (3-D, sample)
+    source: https://github.com/adalca/medical-datasets/blob/master/neurite-oasis.md
+    licence: OASIS-1 data use terms (cite Marcus et al. 2007 and Hoopes et al. 2022)
+    access_status: have
+    approved_by: Krishna (recorded retroactively 2026-12-06; confirm)
+    date_obtained: 2026-11-08
+    people: 7
+    scans: 7
+    field_T: [1.5]
+    scanner: Siemens Vision 1.5 T (OASIS-1)
+    sequences: [T1 MP-RAGE, FreeSurfer-normalized]
+    voxel_mm: [1, 1, 1]
+    labels: [seg4, seg35 (FreeSurfer incl. ventricles)]
+    label_provenance: FreeSurfer + SAMSEG (automatic), from neurite-oasis
+    use: sample of the full 3-D set (414 people) to download for nnU-Net
+    notes: the full 3-D set needs a new, approved download
+
+  ds006557:
+    name: Ultra-low-field brain MRI test-retest and 3 T correspondence (KCL)
+    source: https://openneuro.org/datasets/ds006557
+    licence: CC0 (OpenNeuro default; confirm on the dataset page)
+    access_status: have
+    approved_by: Krishna (recorded retroactively 2026-12-06; confirm)
+    date_obtained: 2026-11-14
+    people: 23
+    scans: 92
+    field_T: [3.0, 0.064]
+    scanner: GE Premier 3 T (ses-GE); Hyperfine Swoop 64 mT scanners C (ses-HFC) and E (ses-HFE)
+    sequences: [3 T T1 MP-RAGE, 3 T T2, 64 mT axial T2]
+    voxel_mm: [3 T ~1 isotropic, 64 mT 1.5 x 1.5 x 5]
+    labels: [none in source; SynthSeg labels in ds006557_synthseg]
+    label_provenance: n/a
+    use: paired 64 mT / 3 T brain testbed; noise-model fit (train people) and real 64 mT test set
+    notes: images are defaced by the source. The 64 mT sidecars give MagneticFieldStrength 0.006 (it is 0.064 T); use the registry value, not the sidecar.
+
+  ds006557_synthseg:
+    name: SynthSeg labels for ds006557 3 T scans (derived)
+    source: derived locally by running SynthSeg on ds006557 ses-GE scans
+    licence: derived from ds006557 (CC0)
+    access_status: have
+    approved_by: n/a (derived locally, no download)
+    date_obtained: 2026-11-15
+    people: 23
+    scans: 23
+    field_T: [3.0]
+    scanner: GE Premier 3 T
+    sequences: [SynthSeg on ses-GE]
+    voxel_mm: [1, 1, 1]
+    labels: [SynthSeg 2.0 labels incl. lateral/third/fourth ventricles]
+    label_provenance: SynthSeg (automatic)
+    use: tissue masks for the noise model; ventricle reference labels to transfer onto 64 mT
+
+  lumc_paired_64mT_3T:
+    name: Paired 64 mT and 3 T brain MRI scans of healthy subjects (LUMC)
+    source: https://doi.org/10.5281/zenodo.20281403
+    licence: MIT (Documentation/LICENSE.txt; Zenodo record)
+    access_status: have
+    approved_by: Krishna (recorded retroactively 2026-12-06; confirm)
+    date_obtained: 2026-11-14
+    people: 65
+    scans: 87 64 mT sessions + 11 3 T
+    field_T: [0.064, 3.0]
+    scanner: Hyperfine Swoop 64 mT; Philips Achieva 3 T
+    sequences: [64 mT T1, T2, FLAIR; 3 T T2 (acq-lowres)]
+    voxel_mm: [64 mT ~1.5 x 1.5 x 5, 3 T see inventory]
+    labels: [none]
+    label_provenance: n/a
+    use: second paired test site (11 people with 3 T); unpaired 64 mT for qualitative checks
+    notes: never read patient-identifier fields in the 3 T sidecars (lfseg.sidecar reads only acquisition fields)
+
+  osi2one:
+    name: Low-field MRI dataset with OSI² ONE (LUMC, 47 mT Halbach)
+    source: https://doi.org/10.5281/zenodo.19661402
+    licence: CC-BY-4.0
+    access_status: have
+    approved_by: Krishna (recorded retroactively 2026-12-06; confirm)
+    date_obtained: 2026-11-01
+    people: 5
+    scans: 25 sessions (raw k-space, .h5; no NIfTI)
+    person_regex: '(?:^|/)(\d{4})(?:/|_)'
+    field_T: [0.047]
+    scanner: OSI² ONE open-source Halbach (LUMC)
+    sequences: [T1w TSE, T2w TSE, T1w IR TSE]
+    voxel_mm: [see inventory]
+    labels: [none]
+    label_provenance: n/a
+    use: same-scanner repeat scans; Noise2Noise work in image-reconstruction
+
+  m4raw:
+    name: M4Raw (0.3 T brain, k-space, repeats)
+    source: M4Raw (Lyu et al. 2023, Scientific Data; Zenodo record, verify DOI)
+    licence: TODO (check before requesting download)
+    access_status: todo
+    use: extra low-field validation images (unpaired)
+
+  # Hand / wrist sources (see openspec/changes/add-hand-wrist-segmentation/proposal.md)
+  mit_12cm:
+    name: Our 12 cm low-field scanner (hand / wrist)
+    source: hardware team (internal)
+    access_status: todo
+    use: main hand test set and noise profile
+
+  esaote_0p2T_rheuma:
+    name: Rheumatic-disease hand/wrist MRI database (ICIAP 2015, 0.2 T Esaote ARTOSCAN)
+    source: doi 10.1007/978-3-319-23222-5_18; access via Softeco Sismat Patient Browser
+    access_status: todo
+    use: labeled low-field hand test set; labels to train on
+
+  lumc_46mT_hand:
+    name: LUMC 46 mT hand protocol (ISMRM 2025 #4239)
+    source: authors (Lena, Webb et al., LUMC)
+    access_status: todo
+    use: closest scanner to ours; hand noise profile stand-in
+
+  piano_3T_hand:
+    name: PIANO hand MRI (arXiv 2106.10893)
+    source: authors
+    access_status: todo
+    use: unlabeled 3 T hand volumes for assisted labeling

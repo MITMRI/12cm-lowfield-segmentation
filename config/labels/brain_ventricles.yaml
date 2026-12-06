@@ -1,0 +1,8 @@
+# Label values in prediction and reference maps (spec: brain-ventricle-segmentation). Groups are scored too.
+classes:
+  left_lateral_ventricle: 1
+  right_lateral_ventricle: 2
+  third_ventricle: 3
+  fourth_ventricle: 4
+groups:
+  total_ventricles: [1, 2, 3, 4]

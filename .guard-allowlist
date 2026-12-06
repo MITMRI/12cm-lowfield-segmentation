@@ -1,0 +1,2 @@
+# Image files allowed in the repo: diagrams with no person data only. One path per line (fnmatch patterns OK).
+# Every addition is reviewed in its pull request.

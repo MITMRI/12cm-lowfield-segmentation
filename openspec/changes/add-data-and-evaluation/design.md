@@ -15,20 +15,22 @@ this size.
 
 ## Decisions
 
-1. **Layout**
+1. **Layout** (as built)
    ```
    config/paths.example.yaml   # committed; config/paths.yaml is git-ignored
+   config/labels/*.yaml        # label values and groups per task (e.g. brain_ventricles.yaml)
    data/registry.yaml          # committed; metadata only
-   splits/<dataset>.json       # committed; people only, with sha256 in splits/HASHES
-   evaluation/metrics.py       # Dice, HD95, volumes
-   evaluation/stats.py         # bootstrap, Wilcoxon, Holm
-   evaluation/report.py        # CSV + Markdown summary
-   runs/log.jsonl              # committed; one line per evaluation
-   runs/test_locks.json        # committed
+   splits/<dataset>.json       # committed; people only; sha256 in splits/HASHES
+   lfseg/config.py registry.py splits.py sidecar.py guard.py inventory.py cli.py
+   lfseg/evaluation/metrics.py # Dice, HD95, volumes
+   lfseg/evaluation/stats.py   # bootstrap, Wilcoxon, Holm, seed averaging
+   lfseg/evaluation/report.py  # CSV + Markdown summaries and comparisons
+   lfseg/evaluation/runlog.py  # runs/log.jsonl and runs/test_locks.json
+   runs/<run_id>/metrics.csv   # committed; numbers only
    ```
-   Model checkpoints, generated images and figures go under the data root from `config/paths.yaml`.
-2. **HD95 via surface distances** (SimpleITK signed Maurer distance maps, in mm using voxel spacing). Alternative:
-   MedPy; avoided to keep dependencies small and maintained.
+   Model checkpoints, generated images and figures go under `data_root` from `config/paths.yaml`.
+2. **HD95 via surface distances** (scipy Euclidean distance transforms with voxel spacing, in mm; max of the two
+   directed 95th percentiles, as MONAI). Alternatives: SimpleITK or MedPy; scipy is already a dependency.
 3. **Bootstrap over people, not voxels or slices,** because people are the independent unit; 10 000 resamples,
    percentile intervals.
 4. **Wilcoxon + Holm** for paired arms: non-parametric, robust with 5–20 people. Alternative: paired t-test;
@@ -43,3 +45,5 @@ this size.
   committed; reviewers check lock commits.
 - [Small test sets (5 people in ds006557)] → CIs are wide by design; second sites and per-person tables are required.
 - [Guard blocks a legitimate diagram] → allowlist file, reviewed in PRs.
+- [Sidecars can be wrong] → ds006557's 64 mT sidecars say 0.006 T; the registry value wins and the inventory shows
+  sidecar values only as a cross-check.

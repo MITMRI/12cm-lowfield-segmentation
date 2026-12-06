@@ -1,0 +1,15 @@
+# Uses the repo's .venv if present, else python3 (the guard needs only the standard library).
+repos:
+  - repo: local
+    hooks:
+      - id: no-scans-or-images-of-people
+        name: no scans or images of people (lfseg guard)
+        entry: sh -c 'P=.venv/bin/python; [ -x "$P" ] || P=python3; exec "$P" -m lfseg guard "$@"' --
+        language: system
+        pass_filenames: true
+      - id: registry-and-splits
+        name: dataset registry and frozen splits
+        entry: sh -c 'P=.venv/bin/python; [ -x "$P" ] || P=python3; exec "$P" -m lfseg check' --
+        language: system
+        pass_filenames: false
+        files: ^(data/registry\.yaml|splits/)

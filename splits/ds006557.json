@@ -1,0 +1,35 @@
+{
+ "dataset": "ds006557",
+ "unit": "person",
+ "frozen": "2026-12-06",
+ "rule": "people in sorted order; first 18 train/validate, last 5 test (as in image-reconstruction's noise work)",
+ "sets": {
+  "train_validate": [
+   "sub-HYPE00",
+   "sub-HYPE01",
+   "sub-HYPE02",
+   "sub-HYPE03",
+   "sub-HYPE04",
+   "sub-HYPE05",
+   "sub-HYPE06",
+   "sub-HYPE07",
+   "sub-HYPE08",
+   "sub-HYPE09",
+   "sub-HYPE10",
+   "sub-HYPE11",
+   "sub-HYPE12",
+   "sub-HYPE13",
+   "sub-HYPE14",
+   "sub-HYPE15",
+   "sub-HYPE16",
+   "sub-HYPE17"
+  ],
+  "test": [
+   "sub-HYPE18",
+   "sub-HYPE19",
+   "sub-HYPE20",
+   "sub-HYPE21",
+   "sub-HYPE22"
+  ]
+ }
+}
