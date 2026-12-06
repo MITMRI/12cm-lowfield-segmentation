@@ -2,27 +2,34 @@
 
 ## 1. Specs and data access
 
-- [ ] 1.1 [external] Get scanner specs from the hardware team (field, resolution, slice thickness, sequences, FOV, image vs k-space); verify the specs table in `docs/scanner_specs.md` is filled
-- [ ] 1.2 [external] Request the 0.2 T Esaote database, Leiden 46 mT hand scans and PIANO; verify requests and licence terms are logged in `docs/data_access.md`
-- [ ] 1.3 [external] Start the IRB and scanner-time request for paired 3 T / 12 cm hand scans; verify submission date is logged
-- [ ] 1.4 Inventory whatever arrives (counts, field, sequence, resolution, labels); verify the local inventory table
+- [ ] 1.1 [external] Get scanner specs from the hardware team (field, voxel size, slice thickness, sequences, FOV, coil, image vs k-space); verify `docs/scanner_specs.md` has every field
+- [ ] 1.2 [external] Request sources 2 (0.2 T Esaote), 3 (Leiden 46 mT), 4 (PIANO) and 5 (wrist study authors); verify each request and its terms in `data/registry.yaml`
+- [ ] 1.3 [external] Submit the IRB and scanner-time request for paired 3 T / 12 cm hand scans; verify the submission is logged
+- [ ] 1.4 Inventory the team's existing wrist data and whatever arrives; verify `docs/data_inventory.md` rows
+- [ ] 1.5 Freeze per-site splits as data arrives (before any training); verify split hashes
 
 ## 2. Assisted labeling
 
-- [ ] 2.1 Write the labeling protocol (bones, joint partial volume, fluid vs synovium) in `docs/labeling_protocol.md`; verify it is versioned
-- [ ] 2.2 Draft masks with TotalSegmentator MRI / MedSAM2; verify every volume has a draft and a prompt record
-- [ ] 2.3 Implement the quality flags; verify unit tests for each flag rule on synthetic masks
-- [ ] 2.4 Two people correct 10 volumes; verify inter-rater and draft-vs-corrected Dice per bone are reported
-- [ ] 2.5 Apply the accept/correct rule and write provenance sidecars; verify every mask has a sidecar
+- [ ] 2.1 Write labeling protocol v1 in `docs/labeling_protocol.md`; verify a version number and an example per class
+- [ ] 2.2 Draft masks with TotalSegmentator MRI / MedSAM2 from manual prompts (first ~10 volumes); verify each has a draft and prompt record
+- [ ] 2.3 Add atlas-placed prompts; verify on 3 manually prompted volumes that atlas drafts are within 0.05 Dice of manual-prompt drafts
+- [ ] 2.4 Implement the quality flags; verify unit tests per rule on synthetic masks
+- [ ] 2.5 Two people correct 10 volumes (2 from scratch); verify the agreement table (inter-rater, draft-vs-corrected, HD95)
+- [ ] 2.6 Apply the accept-or-correct rule; verify the decision log and correction queue
+- [ ] 2.7 Implement provenance sidecars and the Slicer / ITK-SNAP round-trip; verify the missing-field and voxel-identical tests
 
-## 3. Segmentation (needs add-noise-generation-model hand profile)
+## 3. Segmentation (needs a hand profile from add-noise-generation-model)
 
-- [ ] 3.1 Zero-shot MedSAM2 / TotalSegmentator on low-field validation scans; verify Dice table
-- [ ] 3.2 nnU-Net on 3 T as is; verify validation Dice per site
-- [ ] 3.3 nnU-Net with the noise-model augmentation and the ablation setups (resample only, + noise, full model, sim6480 physics, domain randomization), 3 seeds; verify the comparison table with CIs
-- [ ] 3.4 Add the fluid/synovitis class if fluid-sensitive scans exist; verify fluid volume error table
-- [ ] 3.5 Document results in `docs/hand_results.md`; verify numbers match the tables
+- [ ] 3.1 Add the segmenter's input and profile checks, volume JSON and field-of-view handling; verify unit tests
+- [ ] 3.2 Zero-shot MedSAM2 / TotalSegmentator on low-field validation scans; verify per-site table
+- [ ] 3.3 nnU-Net on 3 T as is; verify per-site validation table
+- [ ] 3.4 Ablation arms (resample+blur, + noise, full model, sim6480 physics, domain randomization), 3 seeds; verify the arm table and chosen arm
+- [ ] 3.5 Apply the class-merging rule; verify merges (if any) are logged with their Dice
+- [ ] 3.6 Retrain the chosen arm with the 12 cm profile once it exists; verify a separate row in the results
+- [ ] 3.7 Add the fluid/synovitis class if fluid-sensitive scans with expert masks exist; verify the fluid volume table
 
-## 4. Final test
+## 4. One-time test and write-up
 
-- [ ] 4.1 One-time evaluation on low-field test scans per site; verify bone Dice ≥ 0.85, HD95, fluid volume and paired-test results are reported
+- [ ] 4.1 Run the locked test per site; verify lock entries and per-site, per-provenance tables
+- [ ] 4.2 Report bone Dice ≥ 0.85 with inter-rater ceiling, fluid ≤ 20 %, Wilcoxon vs 3 T as is, inference ≤ 60 s; verify each target is marked met or not met
+- [ ] 4.3 Write `docs/hand_results.md`; verify numbers match run-log CSVs and no images are committed

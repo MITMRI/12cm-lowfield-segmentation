@@ -2,63 +2,136 @@
 
 ## Purpose
 
-Segments the brain ventricles on real 64 mT scans using models trained on 3 T labels, and defines how that is
-measured, so the low-field training method can be tested where paired ground truth exists.
+Segments the brain ventricles on real 64 mT scans using models trained on 3 T labels, and defines how the training
+recipe is chosen and what the model must achieve, so the low-field training method is proven where paired ground
+truth exists.
 
 ## ADDED Requirements
 
-### Requirement: Ventricle classes
-The segmentation SHALL output background, left lateral, right lateral, third and fourth ventricle on the input 64 mT
-scan's voxel grid, and report total ventricular volume in mL.
+### Requirement: Accepted input
+The segmenter SHALL accept a 64 mT brain scan as NIfTI in any orientation, in the contrast chosen in the
+decisions log (T2 by default), and SHALL return results in the input's original orientation and grid.
 
-#### Scenario: Output on a 64 mT scan
-- **WHEN** a model segments a ds006557 64 mT T2 scan
-- **THEN** the label map has the scan's shape and affine and only the five label values
-- **AND** a per-class and total volume in mL is reported
+#### Scenario: Oblique or reoriented input
+- **WHEN** a scan stored in LPS orientation is segmented
+- **THEN** the output label map has the input's exact shape and affine
 
-### Requirement: Low-field test labels from paired 3 T
-Each paired person's 64 mT test label SHALL be their 3 T ventricle mask registered onto their 64 mT scan, and 5
-people SHALL be checked by hand before any result is reported.
+#### Scenario: Wrong contrast
+- **WHEN** the scan's sidecar sequence does not match the model's contrast
+- **THEN** the segmenter refuses with a message naming the expected contrast
 
-#### Scenario: Hand check passes
-- **WHEN** 5 registered labels are reviewed
-- **THEN** each is recorded as accepted or corrected, and the Dice between transferred and corrected labels is reported
+### Requirement: Ventricle classes and volumes
+The output SHALL contain only background, left lateral, right lateral, third and fourth ventricle labels, and the
+segmenter SHALL report each class's volume and the total in mL.
 
-### Requirement: Frozen person-level split
-Training and model choices SHALL use only ds006557 people 1–18 (and non-test LUMC people); people 19–23 and the LUMC
-paired test people SHALL be evaluated once, after every choice is fixed.
+#### Scenario: Volumes reported
+- **WHEN** a scan is segmented
+- **THEN** a JSON summary lists the five label values and the volume in mL of each ventricle and of their total
 
-#### Scenario: Test set used once
-- **WHEN** the final evaluation is run
-- **THEN** a log records the date, model version and noise-profile version, and a second run on the test set is refused unless the log entry is removed by a person
+### Requirement: Test labels from paired 3 T
+Each paired person's 64 mT reference label SHALL be their 3 T ventricle segmentation registered onto their 64 mT scan
+(rigid + affine, majority-vote resampling); a person SHALL be excluded and logged if the registered brain masks
+overlap with Dice < 0.9.
 
-### Requirement: Accuracy on real 64 mT
-The final model SHALL reach mean total-ventricle Dice ≥ 0.85 on the real 64 mT test people.
+#### Scenario: Registration gate
+- **WHEN** a person's registered 3 T brain mask and 64 mT brain mask overlap with Dice 0.86
+- **THEN** that person is excluded from evaluation and the exclusion is written to the run log
 
-#### Scenario: Dice target
-- **WHEN** the final model is evaluated on ds006557 people 19–23
-- **THEN** mean total-ventricle Dice and its bootstrap 95 % CI are reported, and the target is marked met only if the mean is ≥ 0.85
+### Requirement: Hand-checked reference subset
+At least 5 transferred reference labels SHALL be reviewed by a person and recorded as accepted or corrected before any
+result is reported, and the Dice between transferred and corrected labels SHALL be reported.
 
-### Requirement: Volume accuracy
-The final model SHALL reach median absolute total-ventricle volume error ≤ 10 % against the transferred 3 T labels.
+#### Scenario: Review recorded
+- **WHEN** the 5 reviews are done
+- **THEN** each person's status, reviewer (team member) and transferred-vs-corrected Dice are in the review log
 
-#### Scenario: Volume target
-- **WHEN** the final model is evaluated on the test people
-- **THEN** per-person volume errors and their median are reported, marked met only if the median is ≤ 10 %
+### Requirement: Training uses only training-split people
+No scan or label from a test person SHALL be used for training, validation, noise fitting, normalization statistics or
+hyperparameter choice.
 
-### Requirement: 64 mT-like training must beat no adaptation
-The model trained with the noise generation model SHALL beat the same model trained on 3 T as is (arm A0) on real
-64 mT, by paired Wilcoxon on per-person Dice, p < 0.05.
+#### Scenario: Leak check
+- **WHEN** a training run starts
+- **THEN** its dataset manifest is checked against the frozen splits and the run aborts if any test person appears
 
-#### Scenario: Paired comparison
-- **WHEN** both arms are evaluated on the same people with ≥ 3 seeds
-- **THEN** per-person Dice for both, the paired difference with a bootstrap 95 % CI and the Wilcoxon p-value are reported
+### Requirement: Baselines
+The change SHALL report on real 64 mT validation people: nnU-Net trained and tested on 3 T (ceiling), the same model on
+64 mT (A0), and SynthSeg zero-shot.
 
-### Requirement: Ablation arms decide the training data
-The training-data recipe SHALL be chosen by ventricle Dice on real 64 mT validation people, comparing at least: 3 T
-only (A0), 3 T + Gaussian (A1), the full noise model (A2), a noise-level sweep (A4), a training-size sweep (A5) and
-domain randomization (A6), with the same model and budget per arm.
+#### Scenario: Baseline table
+- **WHEN** baselines finish
+- **THEN** a table lists per-class Dice, HD95 and volume error for each baseline with CIs
+
+### Requirement: Recipe chosen by ablation on validation people
+The training recipe SHALL be chosen by mean total-ventricle Dice on real 64 mT validation people, comparing with the
+same model and budget at least: A0 3 T only, A1 3 T + Gaussian, A2 full noise model, A3 learned translation (only if
+built), A4 noise-level sweep, A5 training-size sweep, A6 domain randomization.
 
 #### Scenario: Arm table
 - **WHEN** the ablations finish
-- **THEN** a table lists each arm's validation Dice (mean, 95 % CI, seeds) and the chosen arm is the one with the best mean Dice
+- **THEN** each arm's validation Dice (mean, 95 % CI, seeds) and paired difference vs A0 are listed, and the chosen arm is the best mean
+
+#### Scenario: Stage attribution
+- **WHEN** A2 beats A1
+- **THEN** the stage-switch runs (noise only, + resample/blur, + contrast) are reported so the gain is attributed to stages
+
+### Requirement: Model comparison on the chosen recipe
+On the chosen recipe, nnU-Net SHALL be compared with SynthSeg fine-tuned and MedSAM2 fine-tuned on the same training
+data and validation people.
+
+#### Scenario: Comparison table
+- **WHEN** the three models are trained
+- **THEN** a paired comparison table with Holm-corrected p-values is reported
+
+### Requirement: Ventricle Dice target
+The final model SHALL reach mean total-ventricle Dice ≥ 0.85 on the real 64 mT test people, with per-class Dice and
+HD95 reported.
+
+#### Scenario: Dice target
+- **WHEN** the final model is evaluated once on ds006557 people 19–23
+- **THEN** the mean total-ventricle Dice and its bootstrap 95 % CI are reported, marked met only if the mean is ≥ 0.85
+
+### Requirement: Volume accuracy target
+The final model SHALL reach median absolute total-ventricle volume error ≤ 10 %, with a Bland–Altman bias and 95 %
+limits of agreement reported.
+
+#### Scenario: Volume target
+- **WHEN** the final model is evaluated on the test people
+- **THEN** per-person volume errors, their median and the Bland–Altman bias and limits are reported, marked met only if the median is ≤ 10 %
+
+### Requirement: Beats no adaptation
+The model trained with the noise generation model SHALL beat A0 on real 64 mT test people by paired Wilcoxon on
+per-person total-ventricle Dice, p < 0.05.
+
+#### Scenario: Paired test
+- **WHEN** the chosen arm and A0 are evaluated on the same people with ≥ 3 seeds
+- **THEN** the paired difference, its 95 % CI and the p-value are reported
+
+### Requirement: Scan-rescan agreement
+For people with scans from both 64 mT scanners, the median absolute difference in total-ventricle volume between the
+two scans SHALL be ≤ 7 %.
+
+#### Scenario: C vs E
+- **WHEN** the final model segments both 64 mT scans of each test person
+- **THEN** per-person volume differences and their median are reported, marked met only if ≤ 7 %
+
+### Requirement: Second site
+Results on LUMC paired test people SHALL be reported separately from ds006557.
+
+#### Scenario: LUMC results
+- **WHEN** the one-time test runs
+- **THEN** LUMC Dice, volume error and CIs appear in their own row
+
+### Requirement: Inference cost
+Segmenting one 64 mT scan SHALL take ≤ 60 s on one GPU including the fold ensemble.
+
+#### Scenario: Timing
+- **WHEN** 10 scans are segmented
+- **THEN** the median time per scan is reported and is ≤ 60 s
+
+### Requirement: Failure review
+The worst 3 test people by Dice SHALL be reviewed and the likely cause recorded (registration, motion, anatomy,
+model), using local figures only.
+
+#### Scenario: Failure notes
+- **WHEN** the test results are written up
+- **THEN** `docs/brain_results.md` lists the worst 3 people by anonymized ID with a cause, and no images

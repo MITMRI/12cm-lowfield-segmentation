@@ -2,50 +2,74 @@
 
 ## Context
 
-See proposal.md (Why). Measurements so far (`image-reconstruction/results/summary_3T_plus_noise.md`): 64 mT noise is
-13–16 % of brightness in WM/GM, 10–12 % in CSF, Rician, smoothed ~1 px and direction-dependent; the giveaway between
-3 T + noise and real 64 mT was fine texture and resolution, and CSF contrast on T2. The hand side has no paired data
-and no scans from our scanner yet.
+See proposal.md (Why). What is known: 64 mT T2 noise is 13–16 % of brightness (WM/GM), 10–12 % (CSF), Rician,
+~1 px correlated; voxels 1.5 × 1.5 × 5 mm; CSF much brighter relative to tissue than at 3 T. Unknown: anything about
+our 12 cm scanner (specs due from the hardware team). Tissue masks: SynthSeg on 3 T (brain), step-1 masks (hand).
 
 ## Goals / Non-Goals
 
 **Goals:**
-- One model, parameterized per scanner, that the brain and hand pipelines share.
-- Fast enough to run on the fly inside nnU-Net training (target: < 1 s per 3-D volume on CPU).
-- Each stage switchable, so the segmentation ablations can attribute gains.
+- One parametric model per scanner, shared by brain and hand.
+- Every parameter fitted from data with a CI, and traceable to the people it came from.
+- Cheap enough to run inside nnU-Net's data loader.
 
 **Non-Goals:**
-- Simulating k-space acquisition or the Bloch equations (that is `jemris-sim/sim6480`, used only as a comparison arm).
-- Matching vendor reconstruction filters unless our scanner applies them.
+- Photorealism for its own sake: success is measured by segmentation Dice on real low field.
+- Modelling motion, B0/B1 inhomogeneity or vendor filters (added later only if residuals show them; bias field is
+  already handled by nnU-Net's intensity normalization and augmentation).
+
+## Model
+
+For a 3 T image `x` with tissue map `t` (from labels / SynthSeg), the generated low-field image is
+
+```
+c    = contrast(x, t)                        # per-tissue ratios r_k, smooth monotone curve between tissue medians
+b    = resample(PSF_xy * SliceProfile_z * c) # to the profile grid (images: linear; labels: majority vote)
+s(v) = f_k(v) · b(v)   in tissue k,  s_bg  in background
+n    = (n_re + i·n_im),  n_* = s ⊙ IFFT( sqrt(P(kx,ky)) · FFT(white) )   # shaped complex Gaussian, unit variance
+y    = | b + n |                             # magnitude → Rician, ≥ 0
+```
+
+Parameters: `r_k` (contrast), PSF σ_x, σ_y and slice profile FWHM, spectrum `P`, noise fractions `f_k`, `s_bg`,
+optional tail parameter ν if a heavier-tailed family wins.
+
+## Fitting procedure
+
+1. **Registration.** Rigid then affine (ANTs) of scanner E → C and 3 T → C per person; masks eroded by 2 voxels.
+   Quality gate: brain-mask Dice between registered scans ≥ 0.9, else the person is excluded and logged.
+2. **Noise.** `d = (C − E)/√2` inside eroded tissue masks; `f_k = SD(d) / median(C)` per tissue; spectrum `P` from
+   the 2-D FFT of `d` slice by slice, averaged and normalized; distribution by held-out log-likelihood
+   (person-level cross-validation).
+3. **Resolution.** Grid search then Nelder–Mead over σ_x, σ_y, slice FWHM minimizing the mean squared difference
+   between blurred-resampled 3 T (after contrast mapping) and real low field, inside the brain mask.
+4. **Contrast.** Median low-field / median 3 T per tissue after global intensity normalization (white-matter
+   median = 1); bootstrap over people.
+5. **Hand (no pairs).** Noise from back-to-back repeat scans; PSF from a phantom edge (edge-spread → line-spread
+   function); contrast from tissue medians of our scans vs 3 T hand scans of different people (population ratios),
+   marked lower confidence.
 
 ## Decisions
 
-1. **Image-domain model, not k-space.** The paired 64 mT data is magnitude DICOM; we cannot fit k-space effects.
-   Noise is added as complex Gaussian with a shaped spectrum, then the magnitude is taken, which gives Rician
-   statistics and correct behaviour in dark regions. Alternative: magnitude-domain Gaussian; rejected because it
-   gives negative values and wrong statistics in CSF/bone.
-2. **Noise from repeat scans, not from 64 mT − 3 T.** C − E (÷ √2) after registration isolates noise; 64 mT − 3 T
-   mixes noise with contrast and resolution differences. Alternative: residual after a 3 T → 64 mT fit; kept only
-   as a cross-check.
-3. **Contrast as per-tissue ratios with a smooth curve.** Tissue masks from FreeSurfer/SynthSeg (brain) or step-1
-   masks (hand); a monotone piecewise-linear map between tissue medians, plus histogram matching as an ablation.
-   Alternative: learned translation; deferred (proposal, out of scope).
-4. **Point-spread function fitted, not assumed.** Fit a Gaussian (in-plane) + slice profile (through-plane) by
-   minimizing the 64 mT vs blurred-3 T difference in registered pairs; for the hand, from a phantom edge.
-5. **JSON profiles, versioned.** Each profile records its source data, split, and code version, so a model's
-   training data is traceable.
-6. **Augmentation as an nnU-Net transform.** Implemented as a batchgenerators/batchgeneratorsv2 transform so nnU-Net's
-   planning and training are untouched. Alternative: precompute degraded copies; kept as a fallback for debugging.
+1. **Image-domain complex noise, not k-space simulation:** the paired data is magnitude images; we can't fit k-space
+   effects. Taking the magnitude of complex noise gives Rician statistics and correct dark regions. Alternative
+   (magnitude-domain Gaussian) is kept only as the A1 baseline.
+2. **Noise from repeat scans, not from 64 mT − 3 T:** the latter mixes noise with contrast and resolution.
+3. **Fitted PSF over nominal voxel size:** effective resolution is usually coarser than the voxel grid.
+4. **Contrast via ratios, not histogram matching:** ratios keep tissue identity and are explainable; histogram
+   matching is offered as a baseline.
+5. **On-the-fly augmentation, not precomputed copies:** infinite noise draws, jitter covers person-to-person and
+   scan-to-scan variation; precomputed copies stay available for debugging.
+6. **Profiles as versioned JSON:** human-readable, diffable, one file per scanner.
 
 ## Risks / Trade-offs
 
-- [Few paired people (23 + 11)] → simple parametric model with few parameters; bootstrap the fitted values.
-- [Registration error inflates measured noise] → measure on eroded tissue interiors; compare with air-region noise
-  where the reconstruction keeps air.
-- [Public 64 mT ≠ our scanner] → profiles are per scanner; the hand profile is refitted on our data when it exists.
-- [Numeric check passes but segmentation does not improve] → the segmentation changes decide; the check is only a
-  sanity gate.
+- [Few paired people (≤ 18 + LUMC train)] → few parameters, bootstrap CIs, warnings for wide CIs.
+- [Registration error inflates noise] → eroded masks, registration quality gate, cross-check against background noise.
+- [Public 64 mT ≠ our scanner] → separate profiles; the 12 cm profile is refitted when our scans exist.
+- [Numeric check passes but segmentation does not improve] → the segmentation changes decide; the check is a sanity gate.
+- [Contrast mapping from T1 OASIS to 64 mT T2 is a big jump] → the brain change decides T1 vs T2; domain
+  randomization arm covers the gap.
 
 ## Open Questions
 
-- Whether our scanner's reconstruction keeps air around the hand (affects the noise-only measurement, not the model).
+- Whether our scanner's reconstruction keeps air around the hand (affects only where background noise is measured).
