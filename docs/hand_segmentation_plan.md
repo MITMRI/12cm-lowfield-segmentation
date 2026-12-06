@@ -47,7 +47,7 @@ Label 3 T hand/wrist scans with AI help, make them look like our scanner during 
 model, and test it on real low-field scans.
 
 ```
-3 T hand/wrist scans ──► AI-drafted + corrected masks ──► resample / noise / simulate as our scanner ──► nnU-Net
+3 T hand/wrist scans ──► AI-drafted + corrected masks ──► noise generation model (our scanner) ──► nnU-Net
                                                                                                           │
 real 12 cm / 0.2 T / 46 mT scans ─────────────────────────────────────────────────────────► Dice, volumes
 ```
@@ -97,14 +97,49 @@ segmentation models, with people correcting a sample:
 - **Alternatives if nnU-Net struggles:** fine-tuning MedSAM2 on our masks (few labels needed); a SynthSeg-style
   model trained only on label maps with random contrast, resolution and noise (no real images needed at all).
 
-**3. Making the training data look like our scanner**
-The 3 T masks only help if the model sees images like the 12 cm scanner's. Training-time options, compared by the
-Dice they give on real low-field validation scans (not by image-realism scores):
-- resample the 3 T images and masks to our scanner's voxel size and slice thickness, with its blur;
-- noise at our scanner's level, scaled with local brightness and smoothed like the real noise (what the brain work
-  found: `image-reconstruction/results/summary_3T_plus_noise.md`), plus intensity/contrast jitter;
-- physics simulation of our scanner (sim6480 / lowfield-sim) from the 3 T images, if the simple version falls short;
-- domain randomization (random contrast, resolution, noise), which needs no fitting.
+**3. Noise generation model: make 3 T hand scans look like our scanner**
+
+The 3 T masks only help if the model trains on images that look like the 12 cm scanner's. The noise generation model
+turns a 3 T hand scan into a 12 cm-like one, applied on the fly during training. There are no paired hand scans at
+our field, so it is fitted to measurements of our scanner, not to pairs.
+
+*3a. Measure our scanner (needs the hardware team; by Jan 6)*
+- **Noise level and shape:** scan a phantom (and later a volunteer's hand) twice back to back without moving it; the
+  difference ÷ √2 is the noise alone. Also record a noise-only scan (RF off) and the air around the hand, if the
+  reconstruction keeps it. From these: noise SD as a fraction of local brightness in each tissue, the 2-D noise
+  spectrum (how smoothed, and whether differently along readout and phase encode), and the distribution (Rician vs
+  heavier-tailed).
+- **Resolution:** voxel size and slice thickness from the protocol; the real blur (point-spread function) from a sharp
+  phantom edge, since effective resolution is usually coarser than the voxel size.
+- **Contrast:** bone / muscle / fat / fluid brightness ratios on our scans of hands, against the same tissues on 3 T
+  hands (tissue masks from step 1); our sequences' TE/TR for a physics cross-check.
+- Until our scans exist: start from Leiden's 46 mT hand scans (source 3) and the 0.2 T database (source 2), and
+  from sim6480's simulation of our scanner.
+
+*3b. The model* (each step a parameter fitted in 3a)
+1. Map 3 T tissue brightness to our scanner's contrast (per-tissue ratios, using the step-1 masks; a smooth
+   intensity curve between tissues).
+2. Blur with the measured point-spread function and resample images and masks to our voxel grid (slice profile
+   along z).
+3. Add complex noise with the measured 2-D spectrum, its SD scaled with local brightness per tissue; take the
+   magnitude (Rician, never negative, correct in dark regions like cortical bone).
+4. Optional: heavier tails (Student-t) if 3a shows them; vendor-reconstruction effects only if our scanner applies any.
+
+*3c. Fit and check*
+- Fit on the train people / phantom scans only. Quick numeric check on held-out scans: per-tissue noise SD, 2-D
+  spectrum and tissue brightness ratios of generated scans within ~10 % of real. No image classifier: the deciding
+  test is segmentation (3e).
+
+*3d. Code*
+- `noise_model.py` (to write): `fit(real_scans, masks) -> params` and `apply(image_3t, masks, params, rng) ->
+  image_lowfield, masks_lowfield`; parameters saved as JSON per scanner, so the same code serves our 12 cm scanner,
+  the 46 mT and 0.2 T stand-ins, and the 64 mT brain work.
+- Used as an nnU-Net data-augmentation transform: each training sample gets a fresh noise draw, with parameters
+  jittered (e.g. noise level ±20 %, blur ±25 %) to cover scan-to-scan and person-to-person variation.
+
+*3e. Choose by segmentation*
+- Train the same nnU-Net with: 3 T as is; resample + blur only; + noise; + contrast mapping (the full model);
+  physics simulation (sim6480); domain randomization. Keep what gives the best Dice on real low-field validation scans.
 
 **4. Evaluation (segmentation only)**
 - Test sets, used once at the end: our 12 cm scans (once labeled), source 2 (0.2 T, rheumatologist masks), source 3
@@ -129,7 +164,9 @@ Dice they give on real low-field validation scans (not by image-realism scores):
 |---|---|---|
 | Scanner specs + data access requests sent | Dec 9 | specs table filled; emails/IRB request sent |
 | Dataset inventory + sample figures | Dec 16 | counts, resolutions, labels for every source we have |
+| Our scanner measured (noise, blur, contrast) | Jan 6 | 3a table from repeat phantom scans |
 | AI-drafted 3 T masks + hand-corrected subset | Jan 6 | drafts for every volume we have; 10 corrected by two people; draft-vs-corrected and inter-rater Dice |
+| Noise generation model v1 (`noise_model.py`) + numeric check | Jan 13 | held-out noise SD / spectrum / contrast within ~10 % |
 | Baselines: MedSAM2 / TotalSegmentator zero-shot, nnU-Net on 3 T as is | Jan 13 | Dice on the labeled low-field validation scans |
 | nnU-Net with scanner-like training data, all comparisons | Feb 10 | Dice / volume table per setup with paired stats |
 | One-shot test, write-up | Feb 24 | final report |

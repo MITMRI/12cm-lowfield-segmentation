@@ -33,7 +33,7 @@ one: T1 throughout (the paired sets have 64 mT T1 too), or labels carried to T2 
 ## Pipeline
 
 ```
-OASIS 3 T + ventricle labels ──► resampled / contrast-mapped / noised as 64 mT ──► segmentation model (nnU-Net)
+OASIS 3 T + ventricle labels ──► noise generation model (fitted on paired 64 mT/3 T) ──► segmentation model (nnU-Net)
                                                                                         │
 real 64 mT scans with labels (from the paired 3 T, registered) ──────────────────► Dice, volume error
 ```
@@ -62,15 +62,39 @@ real 64 mT scans with labels (from the paired 3 T, registered) ─────�
 - The same model applied to real 64 mT (how bad without adapting to 64 mT: arm A0).
 - SynthSeg zero-shot on 64 mT (no training at all), and MedSAM if cheap.
 
-**2. Make the 3 T training data look like 64 mT (Jan 13)**
-- Resample images and labels to 64 mT voxels (about 1.5 × 1.5 × 5 mm) with the slice profile; map tissue contrast
-  to 64 mT (CSF / grey / white ratios fitted on the paired data); add brightness-scaled Rician noise.
-- Pick between versions by the ventricle Dice they give on real 64 mT validation scans (train people only), not by
-  how real the images look.
-- Fallbacks, compared the same way: domain randomization (SynthSeg-style), physics simulation of the Hyperfine
-  protocol, or a learned translation trained on unpaired LUMC 64 mT (checking that ventricles don't move).
+**2. Noise generation model: make 3 T brains look like 64 mT (Jan 13)**
 
-**2b. Segmentation model choices**
+Turns an OASIS 3 T scan (and its ventricle labels) into a 64 mT-like one during training. Unlike the hand, paired
+64 mT/3 T brains exist, so it is fitted on pairs: ds006557 people 1–18 (and LUMC's paired people), never the test people.
+
+*2a. Measure 64 mT* (mostly done in `image-reconstruction`; redo in this repo on the frozen split)
+- Noise: from each person's two 64 mT scans (scanner C − E, registered, ÷ √2): SD per tissue as a fraction of
+  brightness (≈ 13–16 % white/grey matter, 10–12 % CSF), the 2-D spectrum (≈ 1 px smoothing, direction-dependent),
+  Rician.
+- Resolution: 1.5 × 1.5 × 5 mm voxels; the real blur by fitting a point-spread function between each person's 3 T
+  (blurred) and 64 mT scans.
+- Contrast: CSF / grey / white matter brightness ratios at 64 mT vs 3 T, from SynthSeg tissue masks on the paired
+  people (CSF is much brighter at 64 mT on T2: that's most of the 64 mT − 3 T difference).
+
+*2b. The model*
+1. Map 3 T tissue brightness to 64 mT contrast (per-tissue ratios from 2a; tissues from OASIS's FreeSurfer labels).
+2. Blur with the fitted point-spread function, resample images and labels to the 64 mT grid (5 mm slice profile).
+3. Add complex noise with the measured 2-D spectrum, SD scaled with local brightness per tissue; take the magnitude.
+
+*2c. Fit and check*
+- Fit on people 1–18; numeric check on 19–23: per-tissue noise SD, spectrum and contrast ratios of generated scans
+  (from their own 3 T) within ~10 % of their real 64 mT scans. The deciding test is ventricle Dice (2e).
+
+*2d. Code*
+- The same `noise_model.py` as the hand plan (`fit`, `apply`, JSON parameters per scanner: here "Hyperfine Swoop
+  64 mT T2"); applied as an nnU-Net augmentation with jittered parameters (noise ±20 %, blur ±25 %, contrast ±10 %).
+
+*2e. Choose by segmentation*
+- Arms A0–A6 below compare: no model, noise only, resample + blur, + contrast (full model), domain randomization,
+  a learned translation (only if the full model falls short). The version with the best ventricle Dice on real
+  64 mT validation scans is used.
+
+**2f. Segmentation model choices**
 - nnU-Net (3-D low-resolution or 2-D, since 64 mT slices are 5 mm): classes background, left/right lateral, third,
   fourth ventricle; Dice + cross-entropy; 5-fold cross-validation, fold ensemble at test time.
 - Compare against SynthSeg (zero-shot and fine-tuned) and MedSAM2 fine-tuned on the same labels.
@@ -104,7 +128,7 @@ bootstrap 95 % CIs, ≥ 3 seeds.
 |---|---|
 | Data inventory, contrast and label decisions, frozen split | Dec 9 |
 | Baseline 3 T segmentation + A0 on real 64 mT + SynthSeg zero-shot | Dec 23 |
-| 64 mT-like training data, chosen by validation Dice | Jan 13 |
+| Noise generation model fitted on people 1–18, numeric check on 19–23 | Jan 13 |
 | nnU-Net vs SynthSeg vs MedSAM2 on it | Jan 27 |
 | Ablations A0–A3 | Feb 3 |
 | A4–A6, one-shot test, write-up | Feb 17 |
