@@ -1,8 +1,8 @@
 # Plan: hand and wrist segmentation on the 12 cm low-field MRI
 
-Status: plan only, nothing implemented yet. Companion to the brain plan in the
-[design review](https://docs.google.com/presentation/d/1GBkcvaVXeecKPSQ7g8wzUNeus41meVM2ghSq1yVrnqc/edit);
-code will go in `wrist_segmentation.py` (the hand and wrist share one pipeline).
+Status: plan only, nothing implemented yet. Companion to the [brain plan](brain_segmentation_plan.md), which
+develops the method on brain data where paired low/high-field scans exist; code will go in `wrist_segmentation.py`
+(the hand and wrist share one pipeline).
 
 ## Why the hand
 
@@ -61,13 +61,29 @@ real 12 cm / 0.2 T / 46 mT scans ───────────────�
   disease. A sample-image figure per dataset, kept local.
 - Send the access requests for sources 2, 3, 4, and start the IRB/scanner-time request for source 6.
 
-**1. Labels**
-- If source 2 or 4 shares masks: use them, and write down their label definitions.
-- Otherwise label ourselves: MedSAM/SAM-style prompting to draft bone masks slice by slice, then manual correction
-  in 3D Slicer or ITK-SNAP by two people on a subset to measure inter-rater Dice (that sets our ceiling).
-- Also try TotalSegmentator (MRI) zero-shot on the forearm bones as a free starting point; check whether it covers
-  the hand at all before relying on it.
-- Write a labeling protocol (which bones, how to handle partial volume at joints, fluid vs synovium).
+**1. Labels: AI-assisted segmentation of a 3 T hand/wrist set**
+
+The training labels come from a 3 T hand/wrist set we segment ourselves with AI help, then check by hand. A chat
+model can't draw accurate 3-D masks itself; what works is a script it writes and runs around promptable
+segmentation models, with people correcting a sample:
+
+- **Get unlabeled 3 T hand/wrist volumes.** No open set turned up (searched Dec 6). In order: PIANO (source 4,
+  200 volumes); authors of 3 T/7 T wrist studies that may share on request (e.g. 24 arthroscopy patients at 3 T and
+  7 T, PMC12559061; 25 controls + 25 wrist-pain patients, PMC10719234; 86 TFCC patients, doi 10.1007/s00256-017-2739-x);
+  a TCIA/OpenNeuro/Zenodo search with wrist terms; our own 3 T scans under the IRB in source 6 (also gives pairs).
+  Masks from source 2 (0.2 T) or 4 are used directly where shared.
+- **Draft masks automatically.** Per volume: TotalSegmentator (MRI) where it covers the forearm/hand; MedSAM2 (or
+  SAM2) for everything else, prompted with a box or a few clicks on 2–3 slices per bone and propagated through the
+  volume. Prompts are placed once per volume by a person, or from a bone atlas registered to the volume.
+- **Check them automatically.** Flag a volume when a bone's volume is outside the population range, a mask has
+  more than one connected piece, neighbouring bones overlap, or masks jump between slices.
+- **Correct a sample by hand.** Two people correct the same 10 volumes in 3D Slicer or ITK-SNAP: Dice between them
+  is the ceiling for any model, and Dice between draft and corrected masks says how much the drafts can be trusted.
+  If drafts are within a few points of inter-rater Dice, keep them for the rest (with flagged volumes corrected);
+  otherwise correct every volume.
+- **Write a labeling protocol** (which bones, partial volume at joints, fluid vs synovium) before anyone labels.
+- **Keep label provenance:** every mask records whether it is AI draft, corrected, or expert, and models report
+  results per provenance.
 
 **2. Degradation (noise) model for hands**
 - Reuse what the brain work found (image-reconstruction `results/summary_3T_plus_noise.md`): Gaussian noise alone is
@@ -110,7 +126,7 @@ real 12 cm / 0.2 T / 46 mT scans ───────────────�
 |---|---|---|
 | Scanner specs + data access requests sent | Dec 9 | specs table filled; emails/IRB request sent |
 | Dataset inventory + sample figures | Dec 16 | counts, resolutions, labels for every source we have |
-| Labeling protocol + first labeled subset | Jan 6 | ≥ 10 volumes, inter-rater Dice on 3 |
+| AI-drafted 3 T masks + hand-corrected subset | Jan 6 | drafts for every volume we have; 10 corrected by two people; draft-vs-corrected and inter-rater Dice |
 | Hand degradation model v1 + realism check | Jan 13 | realism report vs control |
 | Baselines (MedSAM, TotalSegmentator, high-field nnU-Net) | Jan 20 | Dice on the labeled low-field subset |
 | nnU-Net on synthetic low-field + ablations | Feb 10 | ablation table with paired stats |
