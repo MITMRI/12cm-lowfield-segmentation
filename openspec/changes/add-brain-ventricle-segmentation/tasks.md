@@ -12,7 +12,7 @@
 ## 2. Baselines
 
 - [x] 2.1 Prepare the OASIS nnU-Net dataset (5 classes); verify nnU-Net's dataset integrity check passes (done 2026-12-06: Dataset501, 414 cases, RAS, `nnUNetv2_extract_fingerprint --verify_dataset_integrity` passes with no errors, nnunetv2 2.8.1)
-- [ ] 2.2 Train nnU-Net on OASIS 3 T and report held-out 3 T Dice (ceiling); verify the evaluator table
+- [ ] 2.2 Train nnU-Net on OASIS 3 T and report held-out 3 T Dice (ceiling); verify the evaluator table (progress 2026-12-06: OASIS is 1.5 T; 5-fold 3d_fullres submitted on ORCD, see `docs/orcd_training.md`)
 - [ ] 2.3 Apply it to real 64 mT validation people (A0); verify per-person Dice / HD95 / volume table with CIs
 - [ ] 2.4 SynthSeg zero-shot on 64 mT validation people; verify the same table
 - [x] 2.5 Add the segmenter's input orientation and contrast checks and volume JSON; verify the LPS-input and wrong-contrast tests (the nnU-Net predictor itself is untested until nnunetv2 is installed)

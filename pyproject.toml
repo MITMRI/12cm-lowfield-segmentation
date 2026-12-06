@@ -7,7 +7,7 @@ dependencies = ["numpy", "scipy", "nibabel", "pyyaml", "SimpleITK"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pre-commit"]
-train = ["torch>=2.15", "nnunetv2>=2.8.1"]
+train = ["torch>=2.14", "nnunetv2>=2.8.1"]
 
 [project.scripts]
 lfseg = "lfseg.cli:main"
