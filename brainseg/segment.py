@@ -98,6 +98,18 @@ def nnunet_predictor(model_dir, folds=(0, 1, 2, 3, 4), device="cuda", checkpoint
     pred.initialize_from_trained_model_folder(str(model_dir), use_folds=tuple(folds), checkpoint_name=checkpoint)
 
     def run(x, affine):
-        spacing = [float(v) for v in np.sqrt((np.asarray(affine)[:3, :3] ** 2).sum(0))]
-        return pred.predict_single_npy_array(x[None], {"spacing": spacing}, None, None, False)
+        arr, props = to_nnunet(x, affine)
+        return from_nnunet(pred.predict_single_npy_array(arr, props, None, None, False))
     return run
+
+
+def to_nnunet(x, affine):
+    """Array and properties exactly as nnU-Net's NibabelIO.read_images builds them from a file with this array and
+    affine (the model was trained through NibabelIO): axes transposed (2, 1, 0), spacing reversed, channel first."""
+    spacing = [float(v) for v in np.sqrt((np.asarray(affine)[:3, :3] ** 2).sum(0))]
+    return np.asarray(x, np.float32).transpose((2, 1, 0))[None], {"spacing": spacing[::-1]}
+
+
+def from_nnunet(seg):
+    """Undo to_nnunet's transpose on a predicted label array (as NibabelIO.write_seg does)."""
+    return np.asarray(seg).transpose((2, 1, 0))

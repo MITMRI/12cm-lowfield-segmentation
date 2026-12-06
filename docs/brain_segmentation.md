@@ -53,14 +53,18 @@ The log (`runs/label_review.csv`) holds IDs, status, reviewer and Dice only. Rev
 ## Training data and leak check
 
 ```bash
-python -m brainseg prepare-nnunet --out /path/to/nnUNet_raw --dataset-id 501 --source neurite_oasis_3d_sample
+python -m brainseg prepare-nnunet --out /path/to/nnUNet_raw --dataset-id 501      # full neurite_oasis_3d, 414 people
 python -m brainseg check-manifest /path/to/nnUNet_raw/Dataset501_OASISVentricles/manifest.json
+nnUNetv2_extract_fingerprint -d 501 --verify_dataset_integrity                     # nnU-Net's own check
 ```
 
 `prepare-nnunet` writes `orig.nii.gz` (with skull, as the real 64 mT scans have), the 5-class labels, the noise
-model's tissue map (`tissueTr/`, for the contrast stage) and a manifest. `check-manifest` aborts if any person is in a
-test set or missing from a frozen split. Only the 7-person OASIS sample is on disk; the full 414-person set needs an
-approved download.
+model's tissue map (`tissueTr/`, for the contrast stage) and a manifest. Everything is reoriented to RAS: OASIS is
+stored LIA, the 64 mT scans are RAS, and `segment()` gives the model RAS. `check-manifest` aborts if any person is in
+a test set or missing from a frozen split.
+
+The full 414-person set (`neurite_oasis_3d`) came from the Hugging Face mirror (the FTP link in the neurite README is
+404); the tar's SHA-256 matches the published one, and only `orig` and `seg35` were kept (2.3 GB).
 
 ## Segmenting a scan
 
@@ -72,5 +76,5 @@ lab, summary = segment("sub-X_acq-axi_T2w.nii.gz", nnunet_predictor("model_dir")
 
 Any orientation goes in (reoriented to RAS for the model, mapped back to the input's exact grid); the contrast is
 checked from the BIDS suffix or the sidecar (FLAIR / T1 refused when the model expects T2); output values are checked
-to be 0–4; the JSON lists each ventricle's volume and the total in mL. `nnunet_predictor` needs torch and nnunetv2,
-which are not installed yet.
+to be 0–4; the JSON lists each ventricle's volume and the total in mL. `nnunet_predictor` (torch and nnunetv2, installed in `.venv`) feeds
+the model exactly as nnU-Net's NibabelIO does in training: axes transposed (2, 1, 0), spacing reversed (`to_nnunet`).

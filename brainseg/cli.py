@@ -5,7 +5,7 @@
   python -m brainseg review --person P --scan HFC --status accepted|corrected --reviewer NAME [--corrected FILE]
   python -m brainseg reviews                                          (review log status)
   python -m brainseg check-manifest MANIFEST.json                     (training leak check)
-  python -m brainseg prepare-nnunet --out DIR [--dataset-id 501] [--source neurite_oasis_3d_sample]
+  python -m brainseg prepare-nnunet --out DIR [--dataset-id 501] [--source neurite_oasis_3d]
   python -m brainseg volumes LABELS.nii.gz                             (ventricle volumes in mL, JSON)
 """
 import argparse
@@ -106,7 +106,7 @@ def main(argv=None):
     s = sub.add_parser("reviews"); s.set_defaults(f=cmd_reviews)
     s = sub.add_parser("check-manifest"); s.add_argument("manifest"); s.set_defaults(f=cmd_check_manifest)
     s = sub.add_parser("prepare-nnunet"); s.add_argument("--out", required=True)
-    s.add_argument("--dataset-id", type=int, default=501); s.add_argument("--source", default="neurite_oasis_3d_sample")
+    s.add_argument("--dataset-id", type=int, default=501); s.add_argument("--source", default="neurite_oasis_3d")
     s.add_argument("--limit", type=int); s.set_defaults(f=cmd_prepare_nnunet)
     s = sub.add_parser("volumes"); s.add_argument("labels"); s.set_defaults(f=cmd_volumes)
     a = ap.parse_args(argv)

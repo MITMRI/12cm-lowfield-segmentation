@@ -39,8 +39,26 @@ datasets:
     voxel_mm: [1, 1, 1]
     labels: [seg4, seg35 (FreeSurfer incl. ventricles)]
     label_provenance: FreeSurfer + SAMSEG (automatic), from neurite-oasis
-    use: sample of the full 3-D set (414 people) to download for nnU-Net
-    notes: the full 3-D set needs a new, approved download
+    use: sample of the full 3-D set; unit tests and quick checks
+    notes: superseded for training by neurite_oasis_3d
+
+  neurite_oasis_3d:
+    name: neurite-OASIS (3-D, full)
+    source: https://huggingface.co/datasets/DalcaLab/neurite-oasis (neurite-oasis.v1.0.tar; the surfer.nmr.mgh.harvard.edu link in its README is 404)
+    licence: OASIS-1 data use terms (cite Marcus et al. 2007 and Hoopes et al. 2022)
+    access_status: have
+    approved_by: Krishna (2026-12-06, in chat)
+    date_obtained: 2026-12-06
+    people: 414
+    scans: 414
+    field_T: [1.5]
+    scanner: Siemens Vision 1.5 T (OASIS-1)
+    sequences: [T1 MP-RAGE]
+    voxel_mm: [1, 1, 1]
+    labels: [seg35 (FreeSurfer incl. ventricles)]
+    label_provenance: FreeSurfer + SAMSEG (automatic), from neurite-oasis
+    use: high-field training data for the brain ventricle nnU-Net (training only, never tested on)
+    notes: tar SHA-256 86dd117dda17f736ade8a4088d7e98e066e1181950fe8b406f1a35f7fb743e78 (matches Hugging Face LFS). Only orig.nii.gz and seg35.nii.gz were extracted (2.3 GB); norm, aligned_* and seg4 were skipped.
 
   ds006557:
     name: Ultra-low-field brain MRI test-retest and 3 T correspondence (KCL)

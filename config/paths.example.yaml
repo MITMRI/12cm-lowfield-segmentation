@@ -8,6 +8,7 @@ data_root: /path/to/lowfield-seg-data
 datasets:
   neurite_oasis_2d: /path/to/datasets/neurite-oasis-2d
   neurite_oasis_3d_sample: /path/to/datasets/neurite-oasis-3d-sample
+  neurite_oasis_3d: /path/to/datasets/neurite-oasis-3d
   ds006557: /path/to/datasets/ds006557
   ds006557_synthseg: /path/to/datasets/ds006557_synthseg
   lumc_paired_64mT_3T: /path/to/datasets/lumc_20281403/v5/Data

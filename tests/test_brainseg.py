@@ -175,13 +175,15 @@ def test_segment_refuses_repo_output(tmp_path):
 def test_prepare_oasis(tmp_path, monkeypatch):
     from brainseg import nnunet
     src = tmp_path / "oasis"
+    lia = np.array([[-1, 0, 0, 16], [0, 0, 1, -16], [0, -1, 0, 16], [0, 0, 0, 1.0]])
     for pid in ("0001", "0002"):
         d = src / f"OASIS_OAS1_{pid}_MR1"; d.mkdir(parents=True)
         x = np.zeros((32, 32, 32), np.float32); x[4:28, 4:28, 4:28] = 50; x[8:24, 8:24, 8:24] = 100
         s = np.zeros((32, 32, 32), np.uint8); s[8:24, 8:24, 8:24] = 1; s[14:16, 12:20, 12:20] = 3
         s[16:18, 12:20, 12:20] = 22; s[15:17, 20:22, 14:16] = 11; s[10:12, 10:12, 10:12] = 19
-        nib.save(nib.Nifti1Image(x, np.diag([1, 1, 1, 1.0])), str(d / "orig.nii.gz"))
-        nib.save(nib.Nifti1Image(s, np.diag([1, 1, 1, 1.0])), str(d / "seg35.nii.gz"))
+        aff = np.diag([1, 1, 1, 1.0]) if pid == "0001" else lia
+        nib.save(nib.Nifti1Image(x, aff), str(d / "orig.nii.gz"))
+        nib.save(nib.Nifti1Image(s, aff), str(d / "seg35.nii.gz"))
     cfg = {"data_root": str(tmp_path / "data"), "datasets": {"neurite_oasis_3d_sample": str(src)}}
     info = nnunet.prepare_oasis(tmp_path / "nnunet_raw", 999, "neurite_oasis_3d_sample", cfg=cfg)
     ds = tmp_path / "nnunet_raw" / "Dataset999_OASISVentricles"
@@ -192,8 +194,45 @@ def test_prepare_oasis(tmp_path, monkeypatch):
     assert set(np.unique(lab)) == {0, 1, 2, 3}
     tis = np.asarray(nib.load(str(ds / "tissueTr" / "OASIS_OAS1_0001.nii.gz")).dataobj)
     assert tis[15, 15, 15] == 1 and tis[9, 9, 9] == 3 and tis[5, 5, 5] == 4    # CSF, WM, other head tissue
+    for sub, name in (("imagesTr", "OASIS_OAS1_0002_0000"), ("labelsTr", "OASIS_OAS1_0002"), ("tissueTr", "OASIS_OAS1_0002")):
+        assert nib.aff2axcodes(nib.load(str(ds / sub / f"{name}.nii.gz")).affine) == ("R", "A", "S")
     assert json.loads((ds / "manifest.json").read_text())["datasets"]["neurite_oasis_3d_sample"] == ["OAS1_0001",
                                                                                                     "OAS1_0002"]
     from lfseg import REPO
     with pytest.raises(LfsegError, match="outside the repo"):
         nnunet.prepare_oasis(REPO / "nn", 999, "neurite_oasis_3d_sample", cfg=cfg)
+
+
+def test_prepare_oasis_lia_labels_stay_on_their_voxels(tmp_path):
+    """LIA input: after reorienting to RAS, each label must still sit on the same world position as its image."""
+    from brainseg import nnunet
+    src = tmp_path / "oasis" / "OASIS_OAS1_0009_MR1"; src.mkdir(parents=True)
+    lia = np.array([[-1, 0, 0, 16], [0, 0, 1, -16], [0, -1, 0, 16], [0, 0, 0, 1.0]])
+    x = np.zeros((32, 32, 32), np.float32); x[4:28, 4:28, 4:28] = 50
+    s = np.zeros((32, 32, 32), np.uint8); s[8:12, 10:20, 6:9] = 3                 # asymmetric block
+    x[s == 3] = 7
+    nib.save(nib.Nifti1Image(x, lia), str(src / "orig.nii.gz")); nib.save(nib.Nifti1Image(s, lia), str(src / "seg35.nii.gz"))
+    cfg = {"data_root": str(tmp_path / "data"), "datasets": {"neurite_oasis_3d_sample": str(tmp_path / "oasis")}}
+    nnunet.prepare_oasis(tmp_path / "raw", 998, "neurite_oasis_3d_sample", cfg=cfg)
+    ds = tmp_path / "raw" / "Dataset998_OASISVentricles"
+    im = nib.load(str(ds / "imagesTr" / "OASIS_OAS1_0009_0000.nii.gz")); lb = nib.load(str(ds / "labelsTr" / "OASIS_OAS1_0009.nii.gz"))
+    assert np.allclose(im.affine, lb.affine)
+    img, lab = np.asarray(im.dataobj), np.asarray(lb.dataobj)
+    assert (lab == 1).sum() == 120 and np.all(img[lab == 1] == 7)
+    world_in = lia @ np.r_[np.argwhere(s == 3).mean(0), 1]
+    world_out = im.affine @ np.r_[np.argwhere(lab == 1).mean(0), 1]
+    assert np.allclose(world_in, world_out)
+
+
+def test_to_nnunet_matches_nibabelio(tmp_path):
+    nnio = pytest.importorskip("nnunetv2.imageio.nibabel_reader_writer")
+    rng = np.random.default_rng(1)
+    x = rng.random((12, 10, 8)).astype(np.float32)
+    aff = np.diag([1.5, 1.2, 5.0, 1.0])
+    f = tmp_path / "c_0000.nii.gz"
+    nib.save(nib.Nifti1Image(x, aff), str(f))
+    ref, props = nnio.NibabelIO().read_images([str(f)])
+    arr, mine = SG.to_nnunet(x, aff)
+    assert arr.shape == ref.shape and np.allclose(arr, ref)
+    assert np.allclose(mine["spacing"], props["spacing"])
+    assert np.array_equal(SG.from_nnunet(arr[0]), x)

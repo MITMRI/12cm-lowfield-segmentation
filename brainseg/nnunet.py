@@ -7,8 +7,9 @@ Writes, outside the repo:
   DatasetXXX_OASISVentricles/tissueTr/OASIS_<id>.nii.gz        noise-model tissue map (CSF / GM / WM / other head tissue)
   DatasetXXX_OASISVentricles/dataset.json, manifest.json       nnU-Net metadata; leak-check manifest
 
-Images are read and written with nibabel in their own voxel order (dataset.json selects nnU-Net's NibabelIO, so
-training and `segment.nnunet_predictor` use the same axis convention).
+All three are reoriented to RAS (OASIS is stored LIA), the orientation `segment()` gives the model. dataset.json
+selects nnU-Net's NibabelIO; `segment.nnunet_predictor` applies NibabelIO's axis convention (`to_nnunet`), so
+training and inference see the same axis order.
 """
 import json
 from pathlib import Path
@@ -34,7 +35,7 @@ def person_id(folder):
     return "_".join(parts[1:3]) if len(parts) >= 3 else Path(folder).name
 
 
-def prepare_oasis(out, dataset_id=501, source="neurite_oasis_3d_sample", limit=None, cfg=None):
+def prepare_oasis(out, dataset_id=501, source="neurite_oasis_3d", limit=None, cfg=None):
     import nibabel as nib
     out = Path(out).expanduser()
     if inside_repo(out):
@@ -60,9 +61,15 @@ def prepare_oasis(out, dataset_id=501, source="neurite_oasis_3d_sample", limit=N
         hm = head_mask(x, 2) | (s35 > 0)
         tis = tissues.from_freesurfer(L.seg35_to_freesurfer(s35), hm)
         case = f"OASIS_{pid}"
-        nib.save(nib.Nifti1Image(x, img.affine), str(ds / "imagesTr" / f"{case}_0000.nii.gz"))
-        nib.save(nib.Nifti1Image(vent, img.affine), str(ds / "labelsTr" / f"{case}.nii.gz"))
-        nib.save(nib.Nifti1Image(tis, img.affine), str(ds / "tissueTr" / f"{case}.nii.gz"))
+        # OASIS is stored LIA (FreeSurfer-conformed); segment() feeds the model RAS, so training images are RAS too.
+        ras = nib.as_closest_canonical(nib.Nifti1Image(x, img.affine))
+        ornt = nib.orientations.ornt_transform(nib.orientations.io_orientation(img.affine),
+                                               nib.orientations.axcodes2ornt("RAS"))
+        reo = lambda a: np.ascontiguousarray(nib.orientations.apply_orientation(a, ornt))
+        nib.save(nib.Nifti1Image(np.asarray(ras.dataobj, np.float32), ras.affine),
+                 str(ds / "imagesTr" / f"{case}_0000.nii.gz"))
+        nib.save(nib.Nifti1Image(reo(vent), ras.affine), str(ds / "labelsTr" / f"{case}.nii.gz"))
+        nib.save(nib.Nifti1Image(reo(tis), ras.affine), str(ds / "tissueTr" / f"{case}.nii.gz"))
         ids.append(pid)
     meta = {
         "channel_names": {"0": "MRI"},
