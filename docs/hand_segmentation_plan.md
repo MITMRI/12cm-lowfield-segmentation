@@ -1,5 +1,7 @@
 # Plan: hand and wrist segmentation on the 12 cm low-field MRI
 
+> **Spec version:** the requirements, acceptance criteria and tasks now live in OpenSpec: [`openspec/changes/add-hand-wrist-segmentation`](../openspec/changes/add-hand-wrist-segmentation/) and the shared [`add-noise-generation-model`](../openspec/changes/add-noise-generation-model/). This file keeps the background and data notes.
+
 Status: plan only, nothing implemented yet. Companion to the [brain plan](brain_segmentation_plan.md), which
 develops the method on brain data where paired low/high-field scans exist; code will go in `wrist_segmentation.py`
 (the hand and wrist share one pipeline).

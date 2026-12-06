@@ -1,0 +1,58 @@
+schema: spec-driven
+
+context: |
+  Goal: segment anatomy on low-field MRI from the team's 12 cm-bore scanner (hands and wrists fit; heads don't).
+  Training labels exist only at high field (3 T), so models train on 3 T data made to look low-field and are
+  tested on real low-field scans. Brains are the method testbed because only brains have public paired
+  low-field / 3 T scans of the same people.
+  Data rules (non-negotiable):
+  - Datasets stay outside the repo; code reads paths from a local, git-ignored config.
+  - No scans or images of people are committed or posted (Discord, slides); figures showing people stay local.
+  - Never open or copy the patient-identifier fields in the LUMC 3 T sidecars (or any vendor DICOM sidecar).
+  - Downloads of new datasets need the team's explicit approval and a recorded license / data-use agreement.
+  Evaluation rules:
+  - Split by person. ds006557: people 1-18 train/validate, 19-23 test. The test set is used once, at the end.
+  - Every training-data choice (noise model version, resampling, randomization) is decided by segmentation Dice
+    on real low-field validation scans, not by image-realism scores or real-vs-fake classifiers.
+  - Report per-person results with bootstrap 95 % CIs; compare setups with paired Wilcoxon tests; >= 3 seeds.
+  Related repos: image-reconstruction (earlier noise analysis, results/summary_3T_plus_noise.md),
+  jemris-sim/sim6480 (physics simulation of the 6.480 / 12 cm scanner), lowfield-sim.
+
+rules:
+  proposal:
+    - State which real low-field data the change is tested on, and what is out of scope.
+  specs:
+    - Every requirement has a measurable acceptance criterion (a metric and a threshold, or an exact behavior).
+  tasks:
+    - Tasks that need people outside the team (scanner time, IRB, data access) are marked [external].
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

@@ -1,5 +1,7 @@
 # Plan: brain (ventricle) segmentation on low-field MRI
 
+> **Spec version:** the requirements, acceptance criteria and tasks now live in OpenSpec: [`openspec/changes/add-brain-ventricle-segmentation`](../openspec/changes/add-brain-ventricle-segmentation/) and the shared [`add-noise-generation-model`](../openspec/changes/add-noise-generation-model/). This file keeps the background and data notes.
+
 Status: plan; nothing is in this repo yet. Code will go in `brain_segmentation.py`. Companion to the [hand/wrist plan](hand_segmentation_plan.md).
 
 ## Why the brain, when the 12 cm scanner images hands
