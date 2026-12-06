@@ -43,13 +43,13 @@ people committed or posted, and identifiers in vendor sidecars are never read.
 
 ## Pipeline
 
-Same shape as the brain plan: make low-field-looking training data from labeled data, train on it, test on real
-low-field scans.
+Label 3 T hand/wrist scans with AI help, make them look like our scanner during training, train a segmentation
+model, and test it on real low-field scans.
 
 ```
-labeled hand scans ──► degradation model ──► synthetic 12 cm-like scans + labels ──► segmentation model
-                                                                                        │
-real 12 cm / 0.2 T / 46 mT scans ───────────────────────────────────────────────────► evaluate (Dice, volumes)
+3 T hand/wrist scans ──► AI-drafted + corrected masks ──► resample / noise / simulate as our scanner ──► nnU-Net
+                                                                                                          │
+real 12 cm / 0.2 T / 46 mT scans ─────────────────────────────────────────────────────────► Dice, volumes
 ```
 
 ## Steps
@@ -85,31 +85,35 @@ segmentation models, with people correcting a sample:
 - **Keep label provenance:** every mask records whether it is AI draft, corrected, or expert, and models report
   results per provenance.
 
-**2. Degradation (noise) model for hands**
-- Reuse what the brain work found (image-reconstruction `results/summary_3T_plus_noise.md`): Gaussian noise alone is
-  not enough; noise is roughly proportional to local brightness, Rician, spatially correlated, and the main giveaway
-  is fine texture and resolution, so model blur and the 2-D noise spectrum, not just one σ.
-- Fit it on hand data at our field: paired scans if source 3 or 6 gives them; otherwise the unpaired version (match
-  real low-field noise spectrum, histogram and resolution from source 1/3 scans alone).
-- Physics option when real scans are scarce: simulate our scanner directly with sim6480 / lowfield-sim (field maps,
-  sequence, coil, noise) from high-field hand images.
-- Check realism with the graded measures built for the brain (`image-reconstruction/scripts/realism_metric.py`:
-  learning curve and feature Fréchet distance against a real-vs-real control), not only a saturating classifier.
+**2. Segmentation models**
+- **Classes:** background, distal radius, ulna, the 8 carpals, metacarpals 1–5 (phalanges if in the field of view);
+  later a fluid/synovitis class on fluid-sensitive scans. Merge classes the scanner can't separate (e.g. whole
+  carpus) if per-bone Dice on the validation set says so.
+- **Zero-shot baselines (no training):** MedSAM2 / SAM2 with box prompts, TotalSegmentator MRI where it covers the
+  anatomy. These set the floor and double as the labeling tool in step 1.
+- **Main model: nnU-Net.** 3-D full-resolution if the scanner's slices are thin, 2-D (or 3-D low-resolution) if
+  they're thick; nnU-Net picks patch size, spacing and augmentation from the data. Dice + cross-entropy loss, 5-fold
+  cross-validation on the training people, ensemble of folds at test time.
+- **Alternatives if nnU-Net struggles:** fine-tuning MedSAM2 on our masks (few labels needed); a SynthSeg-style
+  model trained only on label maps with random contrast, resolution and noise (no real images needed at all).
 
-**3. Segmentation models**
-- Baselines (cheap, no training): MedSAM / SAM prompted on real low-field scans; TotalSegmentator MRI if it covers
-  the anatomy; nnU-Net trained on high-field only.
-- Main: nnU-Net (3-D, or 2-D if slices are thick) trained on synthetic low-field hands from step 2.
-- Option: SynthSeg-style domain randomization (random contrast, resolution, noise) on the label maps, which needs no
-  noise model at all and suits scarce, mixed-field data.
+**3. Making the training data look like our scanner**
+The 3 T masks only help if the model sees images like the 12 cm scanner's. Training-time options, compared by the
+Dice they give on real low-field validation scans (not by image-realism scores):
+- resample the 3 T images and masks to our scanner's voxel size and slice thickness, with its blur;
+- noise at our scanner's level, scaled with local brightness and smoothed like the real noise (what the brain work
+  found: `image-reconstruction/results/summary_3T_plus_noise.md`), plus intensity/contrast jitter;
+- physics simulation of our scanner (sim6480 / lowfield-sim) from the 3 T images, if the simple version falls short;
+- domain randomization (random contrast, resolution, noise), which needs no fitting.
 
-**4. Evaluation**
-- Test sets, used once at the end: our 12 cm scans (once labeled), source 2 (0.2 T, labeled by rheumatologists),
-  source 3 (46 mT, if we label a few).
-- Metrics: Dice and surface distance per bone; bone and fluid volume error; for RA, agreement with the database's
-  scores where they exist. Report per subject with bootstrap CIs; paired Wilcoxon between arms; at least 3 seeds.
-- Ablations, as in the brain plan: high-field only → + Gaussian → + physics/spectrum-fitted degradation →
-  + domain randomization → + real low-field labels (if any).
+**4. Evaluation (segmentation only)**
+- Test sets, used once at the end: our 12 cm scans (once labeled), source 2 (0.2 T, rheumatologist masks), source 3
+  (46 mT, if we label a few). A validation set of low-field scans from different people picks models and settings.
+- Metrics: Dice and 95 % Hausdorff distance per bone; bone and fluid volume error; per-subject results with
+  bootstrap 95 % CIs; paired Wilcoxon between training setups; at least 3 seeds.
+- Comparisons (same model, same budget): zero-shot MedSAM2 / TotalSegmentator → nnU-Net on 3 T as is → + resampled
+  to our resolution → + scanner-like noise → + physics simulation → + domain randomization → + real low-field labels
+  (if any). Each answers whether that step improves segmentation on real low-field scans.
 
 ## Requirements (proposed, to revise with clinical input)
 
@@ -117,8 +121,7 @@ segmentation models, with people correcting a sample:
 |---|---|---|
 | Bone masks are accurate | mean Dice ≥ 0.85 on real low-field test scans (per-bone reported) | carpals are small; 0.85 is about what high-field carpal segmentation reaches; inter-rater Dice from step 1 sets the real ceiling |
 | Fluid / synovitis is measurable | volume error ≤ 20 % against expert masks | RA scoring is semi-quantitative; needs clinical input |
-| Synthetic data looks real | realism within 2× of the real-vs-real control (learning curve and Fréchet) | a plain classifier saturates (seen on brain data) |
-| Synthetic data helps | beats high-field-only training on real low-field test, p < 0.05 | otherwise the degradation model isn't worth it |
+| Scanner-like training data helps | beats training on 3 T as is, on real low-field test scans, p < 0.05 | otherwise the extra step isn't worth it |
 
 ## Timeline (proposed, Wednesdays, buffer at the end)
 
@@ -127,9 +130,8 @@ segmentation models, with people correcting a sample:
 | Scanner specs + data access requests sent | Dec 9 | specs table filled; emails/IRB request sent |
 | Dataset inventory + sample figures | Dec 16 | counts, resolutions, labels for every source we have |
 | AI-drafted 3 T masks + hand-corrected subset | Jan 6 | drafts for every volume we have; 10 corrected by two people; draft-vs-corrected and inter-rater Dice |
-| Hand degradation model v1 + realism check | Jan 13 | realism report vs control |
-| Baselines (MedSAM, TotalSegmentator, high-field nnU-Net) | Jan 20 | Dice on the labeled low-field subset |
-| nnU-Net on synthetic low-field + ablations | Feb 10 | ablation table with paired stats |
+| Baselines: MedSAM2 / TotalSegmentator zero-shot, nnU-Net on 3 T as is | Jan 13 | Dice on the labeled low-field validation scans |
+| nnU-Net with scanner-like training data, all comparisons | Feb 10 | Dice / volume table per setup with paired stats |
 | One-shot test, write-up | Feb 24 | final report |
 | Buffer | to Mar 3 | |
 
@@ -138,7 +140,7 @@ segmentation models, with people correcting a sample:
 | Risk | Impact | Plan |
 |---|---|---|
 | No labeled hand MRI we can get | High | label our own (step 1); domain randomization needs only label maps |
-| No paired hand data at our field | High | unpaired degradation fit; physics simulation; IRB for our own pairs |
+| No paired hand data at our field | Med | resample + noise + physics simulation need no pairs; IRB for our own pairs |
 | Our scanner's resolution is too coarse for carpals | High | get specs first; fall back to coarser targets (whole carpus, radius, effusion) |
 | 0.2 T / 46 mT data ≠ our scanner | Med | use them as stand-ins, report per-scanner; switch to our scans as soon as they exist |
 | Licensing (non-commercial, data-use agreements) | Med | record terms per dataset in the inventory |
