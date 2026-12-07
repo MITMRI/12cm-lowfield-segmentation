@@ -72,8 +72,17 @@ The same scripts ran on this Mac (`DEVICE=mps`) on the 7-person sample with `nnU
   both for the RAS file and for an LIA copy mapped back (checks `segment.to_nnunet` and the reorientation).
 
 ORCD's venv uses torch 2.14.1 + CUDA 12.6 (the default PyPI wheel is built for CUDA 13.2 and needs the newest
-drivers); `train.sbatch` exits at once with "CUDA NOT AVAILABLE" if a node's driver cannot run it.
+drivers); `train.sbatch` exits at once with "CUDA NOT AVAILABLE" if a node's driver cannot run it. torchvision must
+come from the same CUDA 12.6 index (0.29.1+cu126): the PyPI build that nnU-Net's dependencies pull in otherwise fails at
+import with "operator torchvision::nms does not exist". `setup_env.sh` now installs both together and checks the
+trainer import at the end. That build also has no kernels for Blackwell GPUs (b200, b300, rtx_pro_6000; "no kernel
+image is available"), so `submit.sh` excludes those nodes (`GPU_EXCLUDE` in `env.sh`). `train.sbatch` also stops at once
+if the GPU's architecture isn't in the torch build.
 
 ## Submitted
 
-2026-12-06: preprocessing job 31972256 (`mit_normal`), training array 31972258_[0-4] (after preprocessing succeeds).
+2026-12-06: preprocessing job 31972256 (`mit_normal`) completed in 2 min 21 s (plan 3d_fullres, patch 128×160×112,
+batch 2, 1 mm). Training array 31972258_[0-4] failed at import on the torchvision mismatch above. After the venv was
+rebuilt, it was resubmitted as array 31996585_[0-4] (`--no-preprocess`), and all five folds were running by 20:03. Fold 4 landed on an RTX PRO 6000 (Blackwell) and failed. It was rerun as
+31998004_4 with the Blackwell nodes excluded. Fold 3 was preempted once and requeued itself. Epochs take 13–26 s on
+H100/A100/L40S, so 250 epochs take about 1–2 h per fold.

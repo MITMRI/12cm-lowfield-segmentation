@@ -21,7 +21,13 @@ RESUME=(); ls "$OUT"/checkpoint_*.pth >/dev/null 2>&1 && RESUME=(--c)
 export nnUNet_n_proc_DA="${nnUNet_n_proc_DA:-12}"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 if [ "${DEVICE:-cuda}" = cuda ]; then
-  "$VENV/bin/python" -c "import torch, sys; ok = torch.cuda.is_available(); print('torch', torch.__version__, 'cuda ok' if ok else 'CUDA NOT AVAILABLE'); sys.exit(0 if ok else 3)" || exit 3
+  "$VENV/bin/python" -c "
+import torch, sys
+if not torch.cuda.is_available(): print('torch', torch.__version__, 'CUDA NOT AVAILABLE'); sys.exit(3)
+arch = 'sm_%d%d' % torch.cuda.get_device_capability()
+ok = arch in torch.cuda.get_arch_list()
+print('torch', torch.__version__, 'cuda ok' if ok else 'GPU %s NOT SUPPORTED by this torch build (add the node to GPU_EXCLUDE)' % arch)
+sys.exit(0 if ok else 3)" || exit 3
 fi
 echo "fold $FOLD trainer $TRAINER config $CONFIG resume ${RESUME[*]:-no} on $(hostname) partition ${SLURM_JOB_PARTITION:-?}"
 # On preemption / time limit SLURM sends USR1 5 min early: requeue so the fold continues from its last checkpoint.

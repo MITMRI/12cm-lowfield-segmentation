@@ -12,5 +12,6 @@ if [ "$PP" = 1 ]; then
   pp=$(sbatch --parsable --export="$EXP" "$REPO_DIR/orcd/preprocess.sbatch"); echo "preprocess: $pp"
   DEP=(--dependency=afterok:$pp)
 fi
-tr=$(sbatch --parsable --export="$EXP" --array="$FOLDS" ${DEP[@]+"${DEP[@]}"} "$REPO_DIR/orcd/train.sbatch"); echo "train array: $tr (folds $FOLDS)"
+EXC=(); [ -n "$GPU_EXCLUDE" ] && EXC=(--exclude="$GPU_EXCLUDE")
+tr=$(sbatch --parsable --export="$EXP" --array="$FOLDS" ${DEP[@]+"${DEP[@]}"} ${EXC[@]+"${EXC[@]}"} "$REPO_DIR/orcd/train.sbatch"); echo "train array: $tr (folds $FOLDS)"
 echo "watch: squeue -u \$USER; logs in $ORCD_ROOT/logs"
